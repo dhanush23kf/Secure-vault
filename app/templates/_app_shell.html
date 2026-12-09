@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+{% endblock %}
+{% block body %}
+{% set is_admin = user.role in ['admin', 'super_admin', 'organisation_admin'] %}
+{% set is_platform_super = user.role in ['admin', 'super_admin'] and not user.organisation_id %}
+<div class="app-shell">
+  <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+    <div class="sidebar-header">
+      <a class="brand-lockup" href="{{ url_for('admin_bp.admin_dashboard_page') if is_admin else url_for('dashboard_bp.dashboard_page') }}">
+        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="TrustVault logo">
+        <span>TrustVault</span>
+      </a>
+      <button type="button" id="sidebar-close-btn" class="sidebar-close-btn" aria-label="Close menu">&times;</button>
+    </div>
+
+    <nav class="sidebar-nav" id="primary-sidebar-nav">
+      {% if is_platform_super %}
+        <div class="sidebar-section-label">Platform Telemetry</div>
+        <a class="nav-link {% if active_nav == 'admin' %}active{% endif %}" data-admin-section="overview" href="{{ url_for('admin_bp.admin_dashboard_page') }}#overview">Overview</a>
+        <a class="nav-link" data-admin-section="organisation" href="{{ url_for('admin_bp.admin_dashboard_page') }}#organisation">Organisations</a>
+        <a class="nav-link" data-admin-section="members" href="{{ url_for('admin_bp.admin_dashboard_page') }}#members">Users</a>
+        <a class="nav-link" data-admin-section="teams" href="{{ url_for('admin_bp.admin_dashboard_page') }}#teams">Teams</a>
+
+        <div class="sidebar-section-label">Audit &amp; Account</div>
+        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">Audit Logs</a>
+        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">Profile</a>
+      {% elif is_admin %}
+        <div class="sidebar-section-label">Administration</div>
+        <a class="nav-link {% if active_nav == 'admin' %}active{% endif %}" data-admin-section="overview" href="{{ url_for('admin_bp.admin_dashboard_page') }}#overview">Overview</a>
+        <a class="nav-link" data-admin-section="organisation" href="{{ url_for('admin_bp.admin_dashboard_page') }}#organisation">Organisation</a>
+        <a class="nav-link" data-admin-section="members" href="{{ url_for('admin_bp.admin_dashboard_page') }}#members">Members</a>
+        <a class="nav-link" data-admin-section="teams" href="{{ url_for('admin_bp.admin_dashboard_page') }}#teams">Teams</a>
+        <a class="nav-link" data-admin-section="create-user" href="{{ url_for('admin_bp.admin_dashboard_page') }}#create-user">Create User</a>
+
+        <div class="sidebar-section-label">Documents &amp; Security</div>
+        <a class="nav-link {% if active_nav == 'documents' %}active{% endif %}" href="{{ url_for('dashboard_bp.my_documents_page') }}">My Documents</a>
+        <a class="nav-link {% if active_nav == 'shared' %}active{% endif %}" href="{{ url_for('dashboard_bp.shared_documents_page') }}">Shared With Me</a>
+        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">Audit Logs</a>
+        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">Profile</a>
+      {% else %}
+        <div class="sidebar-section-label">Workspace</div>
+        <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard_bp.dashboard_page') }}">Dashboard</a>
+        <a class="nav-link {% if active_nav == 'documents' %}active{% endif %}" href="{{ url_for('dashboard_bp.my_documents_page') }}">My Documents</a>
+        <a class="nav-link {% if active_nav == 'shared' %}active{% endif %}" href="{{ url_for('dashboard_bp.shared_documents_page') }}">Shared With Me</a>
+        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">Activity Logs</a>
+        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">Profile</a>
+      {% endif %}
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-pill">
+        <div class="user-pill-name">{{ user.name }}</div>
+        <div class="user-pill-email">{{ user.username or user.email }}</div>
+      </div>
+      <form method="post" action="{{ url_for('auth_bp.logout_submit') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-secondary btn-sm" style="width:100%;">Sign Out</button>
+      </form>
+    </div>
+  </aside>
+  <div id="sidebar-backdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+  <div class="main-area">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button type="button" id="mobile-menu-toggle" class="btn btn-secondary btn-sm mobile-menu-btn" aria-label="Toggle menu" aria-expanded="false" aria-controls="sidebar">Menu</button>
+        <h1 class="topbar-title" id="main-topbar-title">{% block page_heading %}Dashboard{% endblock %}</h1>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="theme-toggle-btn js-theme-toggle" aria-label="Toggle theme">Dark Mode</button>
+        <span class="badge badge-info topbar-badge-desktop">{{ user.account_type | replace('_', ' ') | upper }}</span>
+      </div>
+    </header>
+
+    <main class="page-content">
+      {% block page_content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% block page_scripts %}{% endblock %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}500 Server Error — TrustVault{% endblock %}
+{% block body %}
+<div class="error-shell">
+  <div class="error-card">
+    <div class="error-code">500</div>
+    <h1>Service Unavailable</h1>
+    <p>{{ error_message or "An unexpected server error occurred. Please try again later." }}</p>
+    <a class="btn btn-primary" href="{{ url_for('dashboard_bp.landing_page') }}">Return Home</a>
+  </div>
+</div>
+{% endblock %}

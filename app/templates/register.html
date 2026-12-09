@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Create Account — TrustVault{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+{% block body %}
+<div class="auth-layout">
+  <div class="auth-brand">
+    <a class="brand-lockup" href="{{ url_for('dashboard_bp.landing_page') }}">
+      <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="TrustVault logo">
+      <span>TrustVault</span>
+    </a>
+  </div>
+  <main class="auth-card">
+    <h1>Create your TrustVault account</h1>
+    <p class="auth-subtitle">Create your personal TrustVault account.</p>
+
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+    <div id="register-client-error" class="alert alert-error" style="display:none;" role="alert"></div>
+
+    <form id="register-form" method="post" action="{{ url_for('auth_bp.register_submit') }}" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label class="form-label" for="name">Full name</label>
+        <input class="form-control" id="name" name="name" type="text" required minlength="2" maxlength="100"
+               autocomplete="name" value="{{ name or '' }}" placeholder="Alice Mercer">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email address</label>
+        <input class="form-control" id="email" name="email" type="email" required
+               autocomplete="email" value="{{ email or '' }}" placeholder="alice@example.com">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <div class="password-wrapper">
+          <input class="form-control" id="password" name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password">
+          <button type="button" class="toggle-password-btn" data-toggle-password="password" aria-label="Show password">Show</button>
+        </div>
+        <div id="password-strength-hint" class="password-hints">
+          At least 10 characters with uppercase, lowercase, number, and symbol.
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="confirm_password">Confirm password</label>
+        <div class="password-wrapper">
+          <input class="form-control" id="confirm_password" name="confirm_password" type="password" required minlength="10" maxlength="128" autocomplete="new-password">
+          <button type="button" class="toggle-password-btn" data-toggle-password="confirm_password" aria-label="Show confirm password">Show</button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary auth-submit" id="register-submit-btn">Create Account</button>
+    </form>
+
+    <div class="auth-footer">
+      Already have an account? <a href="{{ url_for('auth_bp.login_page') }}">Sign in</a>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+{% endblock %}

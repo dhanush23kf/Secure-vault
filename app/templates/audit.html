@@ -1,0 +1,84 @@
+{% extends "_app_shell.html" %}
+{% set active_nav = 'audit' %}
+{% block title %}Audit Logs — TrustVault{% endblock %}
+{% block page_heading %}Audit Logs{% endblock %}
+{% block page_content %}
+{% if verification is not none %}
+<section class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Cryptographic Audit Chain Integrity</h2>
+    <div class="action-row">
+      {% if verification.valid %}
+        <span class="badge badge-success">CHAIN VERIFIED ({{ verification.total_events }} events)</span>
+      {% else %}
+        <span class="badge badge-danger">INTEGRITY VIOLATION DETECTED</span>
+      {% endif %}
+      <button type="button" id="verify-audit-btn" class="btn btn-primary btn-sm">Verify Chain</button>
+    </div>
+  </div>
+  <div class="panel-body">
+    <p id="admin-verify-result" style="margin:0;font-size:0.88rem;color:var(--text-secondary);">
+      Head sequence: <strong class="mono">{{ verification.head_sequence }}</strong> &middot;
+      Head HMAC-SHA256: <span class="mono">{{ verification.head_hash }}</span>
+    </p>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Security Events</h2>
+    <div class="filter-toolbar">
+      <input id="audit-search-input" class="form-control filter-control-search" type="search" placeholder="Filter by actor, action, doc...">
+      <select id="audit-outcome-filter" class="form-control filter-control-select">
+        <option value="">All outcomes</option>
+        <option value="success">Success</option>
+        <option value="denied">Denied</option>
+        <option value="failure">Failure</option>
+      </select>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="data-table" id="audit-table">
+      <thead>
+        <tr>
+          <th>Seq</th>
+          <th>Timestamp (UTC)</th>
+          <th>Actor</th>
+          <th>Action</th>
+          <th>Document ID</th>
+          <th>Target User</th>
+          <th>Outcome</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in events %}
+        <tr data-audit-row="1" data-outcome="{{ ev.outcome }}">
+          <td class="mono">#{{ ev.sequence }}</td>
+          <td class="mono">{{ ev.timestamp }}</td>
+          <td>
+            {% if ev.actor_snapshot %}
+              {{ ev.actor_snapshot.email or ev.actor_snapshot.id }}
+            {% else %}
+              Anonymous
+            {% endif %}
+          </td>
+          <td><strong>{{ ev.action }}</strong></td>
+          <td class="mono">{{ ev.document_id or '—' }}</td>
+          <td class="mono">{{ ev.target_user_id or '—' }}</td>
+          <td>
+            {% if ev.outcome == 'success' %}
+              <span class="badge badge-success">{{ ev.outcome }}</span>
+            {% else %}
+              <span class="badge badge-danger">{{ ev.outcome }}</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" style="color:var(--text-muted);text-align:center;">No audit events found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

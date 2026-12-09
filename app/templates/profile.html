@@ -1,0 +1,40 @@
+{% extends "_app_shell.html" %}
+{% set active_nav = 'profile' %}
+{% block title %}Profile — TrustVault{% endblock %}
+{% block page_heading %}Profile{% endblock %}
+{% block page_content %}
+<section class="panel" style="max-width:560px;">
+  <div class="panel-header">
+    <h2 class="panel-title">Account Details</h2>
+    <span class="badge badge-success">{{ user.status | upper }}</span>
+  </div>
+  <div class="panel-body">
+    <div id="profile-feedback" style="display:none;"></div>
+    <form id="profile-update-form">
+      <div class="form-group">
+        <label class="form-label" for="profile-name">Full Name</label>
+        <input class="form-control" id="profile-name" name="name" type="text" value="{{ user.name }}" required minlength="2" maxlength="100">
+      </div>
+      {% if user.username %}
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input class="form-control" type="text" value="{{ user.username }}" disabled>
+      </div>
+      {% endif %}
+      <div class="form-group">
+        <label class="form-label">Email Address</label>
+        <input class="form-control" type="email" value="{{ user.email }}" disabled>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Role</label>
+        <input class="form-control" type="text" value="{{ user.account_type | replace('_', ' ') }}" disabled>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Member Since (UTC)</label>
+        <input class="form-control mono" type="text" value="{{ user.created_at }}" disabled>
+      </div>
+      <button type="submit" class="btn btn-primary" id="profile-save-btn">Save Changes</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

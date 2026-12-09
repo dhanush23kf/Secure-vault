@@ -1,0 +1,39 @@
+{% extends "_app_shell.html" %}
+{% set active_nav = 'documents' if permission == 'owner' else 'shared' %}
+{% block title %}{{ filename }} — Secure Viewer — TrustVault{% endblock %}
+{% block page_heading %}Secure Document Viewer{% endblock %}
+{% block page_content %}
+<div class="panel">
+  <div class="panel-header">
+    <div style="min-width:0;flex:1 1 240px;">
+      <h2 class="panel-title">{{ filename }}</h2>
+      <div style="font-size:0.84rem;color:var(--text-secondary);margin-top:0.2rem;overflow-wrap:anywhere;">
+        Owner: <strong>{{ owner.name if owner else 'Unknown' }}</strong> ({{ owner.email if owner else '' }})
+        &middot; Format: {{ extension | upper }} &middot; Size: {{ (size / 1024) | round(1) }} KB
+      </div>
+    </div>
+    <div class="action-row">
+      {% if permission == 'owner' %}
+        <span class="badge badge-info">Owner</span>
+      {% elif permission == 'download' %}
+        <span class="badge badge-success">Download Permitted</span>
+      {% else %}
+        <span class="badge badge-warning">View Only (Safe Preview)</span>
+      {% endif %}
+
+      {% if permission in ['owner', 'download'] %}
+        <a class="btn btn-primary btn-sm" href="{{ url_for('document_bp.download_document', document_id=document_id) }}">Download Original</a>
+      {% endif %}
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.my_documents_page' if permission == 'owner' else 'dashboard_bp.shared_documents_page') }}">Back</a>
+    </div>
+  </div>
+  <div class="panel-body">
+    <div id="viewer-container" class="viewer-stage" data-document-id="{{ document_id }}">
+      <p style="color:#cbd5e1;">Loading authorized safe preview...</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/documents.js') }}"></script>
+{% endblock %}

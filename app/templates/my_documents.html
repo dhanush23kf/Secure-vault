@@ -1,0 +1,156 @@
+{% extends "_app_shell.html" %}
+{% set active_nav = 'documents' %}
+{% block title %}My Documents — TrustVault{% endblock %}
+{% block page_heading %}My Documents{% endblock %}
+{% block page_content %}
+<section id="upload" class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Upload Private Document</h2>
+    <span class="badge badge-info">Private by default</span>
+  </div>
+  <div class="panel-body">
+    <div id="upload-feedback" style="display:none;"></div>
+    <form id="upload-form" class="upload-zone">
+      <p style="margin:0 0 0.75rem;font-weight:600;">Select or drop a confidential file</p>
+      <p style="margin:0 0 1rem;font-size:0.85rem;color:var(--text-secondary);">
+        Supported: PDF, DOCX, XLSX, PPTX, TXT, PNG, JPG, JPEG (max 25 MB).
+      </p>
+      <div class="upload-zone-controls">
+        <input type="file" id="document-file-input" name="file" required
+               accept=".pdf,.docx,.xlsx,.pptx,.txt,.png,.jpg,.jpeg">
+        <button type="submit" id="upload-submit-btn" class="btn btn-primary">Upload Securely</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Owned Documents</h2>
+    <span class="badge badge-neutral" id="owned-count-badge">{{ documents | length }} files</span>
+  </div>
+  <div class="table-responsive">
+    <table class="data-table" id="my-documents-table">
+      <thead>
+        <tr>
+          <th>Filename</th>
+          <th>Format</th>
+          <th>Size</th>
+          <th>Uploaded (UTC)</th>
+          <th>Sharing Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="my-documents-tbody">
+        {% for doc in documents %}
+        <tr data-doc-row="{{ doc.id }}">
+          <td><strong>{{ doc.filename }}</strong></td>
+          <td><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
+          <td>{{ (doc.size / 1024) | round(1) }} KB</td>
+          <td class="mono">{{ doc.created_at }}</td>
+          <td>
+            {% if doc.active_share_count > 0 %}
+              <span class="badge badge-info">Shared ({{ doc.active_share_count }})</span>
+            {% else %}
+              <span class="badge badge-neutral">Private</span>
+            {% endif %}
+          </td>
+          <td>
+            <div class="action-row">
+              <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a>
+              <a class="btn btn-secondary btn-sm" href="{{ url_for('document_bp.download_document', document_id=doc.id) }}">Download</a>
+              <button type="button" class="btn btn-primary btn-sm js-open-share" data-doc-id="{{ doc.id }}" data-doc-name="{{ doc.filename }}">Share</button>
+              <button type="button" class="btn btn-danger btn-sm js-delete-doc" data-doc-id="{{ doc.id }}" data-doc-name="{{ doc.filename }}">Delete</button>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr id="empty-owned-row">
+          <td colspan="6" style="color:var(--text-muted);text-align:center;padding:2rem;">
+            You have not uploaded any confidential documents yet.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Sharing Management Modal (Screen 8) -->
+<div id="share-modal" class="modal-backdrop" data-is-org="{{ '1' if user.organisation_id else '0' }}" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="share-modal-title">Manage Document Access</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="close-share-modal" aria-label="Close modal">Close</button>
+    </div>
+    <div class="modal-body">
+      <p style="margin-top:0;font-size:0.9rem;color:var(--text-secondary);">
+        Document: <strong id="share-modal-doc-name"></strong>
+      </p>
+      <div id="share-feedback" style="display:none;"></div>
+
+      <div id="team-members-section" style="display:none;margin-bottom:1.25rem;">
+        <h4 id="team-members-heading" style="margin:0 0 0.5rem;font-size:0.92rem;">Team Members</h4>
+        <div class="table-responsive" style="border:1px solid var(--border-color);border-radius:var(--radius-sm);">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Permission</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="team-members-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <form id="grant-share-form" style="margin-bottom:1.5rem;">
+        <input type="hidden" id="share-doc-id" value="">
+        <input type="hidden" id="selected-recipient-id" value="">
+
+        <div class="form-group">
+          {% if user.organisation_id %}
+            <label class="form-label" for="recipient-search-input">Search Organisation Member by Email or Username</label>
+            <input class="form-control" id="recipient-search-input" type="text" placeholder="Type at least 2 characters" autocomplete="off">
+            <div id="recipient-search-results" class="search-dropdown" style="display:none;"></div>
+          {% else %}
+            <label class="form-label" for="recipient-search-input">Recipient Email Address</label>
+            <input class="form-control" id="recipient-search-input" type="email" required placeholder="Enter exact recipient email (e.g. colleague@example.com)" autocomplete="off">
+            <div id="recipient-search-results" class="search-dropdown" style="display:none;"></div>
+          {% endif %}
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="share-permission-select">Permission Level</label>
+          <select class="form-control" id="share-permission-select" name="permission">
+            <option value="view">View only (Safe preview — download blocked)</option>
+            <option value="download">View &amp; Download (Original file access)</option>
+          </select>
+        </div>
+
+        <button type="submit" id="grant-share-btn" class="btn btn-primary">Grant Access</button>
+      </form>
+
+      <h4 style="margin:0 0 0.65rem;font-size:0.92rem;">Recipients &amp; History</h4>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Recipient</th>
+              <th>Permission</th>
+              <th>Status</th>
+              <th>Manage</th>
+            </tr>
+          </thead>
+          <tbody id="shares-list-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/documents.js') }}"></script>
+<script src="{{ url_for('static', filename='js/sharing.js') }}"></script>
+{% endblock %}

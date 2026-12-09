@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}Sign In — TrustVault Enterprise{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+<noscript><style>#auth-intro-screen{display:none !important;}#auth-portal-wrap{opacity:1 !important;transform:none !important;}</style></noscript>
+{% endblock %}
+{% block body %}
+{% set skip_intro = (initial_mode and initial_mode != 'select') or error or registered or logged_out or reset_ok %}
+<div class="auth-unified {% if not skip_intro %}intro-active{% else %}portal-ready{% endif %}"
+     data-initial-mode="{{ initial_mode or 'select' }}"
+     data-skip-intro="{{ '1' if skip_intro else '0' }}">
+
+  <!-- Subtle Ambient Backdrop (Consistent across Desktop, Tablet, Mobile) -->
+  <div class="auth-ambient" aria-hidden="true">
+    <div class="showcase-bg-orb showcase-bg-orb-1"></div>
+    <div class="showcase-bg-orb showcase-bg-orb-2"></div>
+    <div class="showcase-grid-overlay"></div>
+  </div>
+
+  <!-- Stage 1: Animated Intro Splash Screen -->
+  {% if not skip_intro %}
+  <div id="auth-intro-screen" class="auth-intro-screen" role="region" aria-label="TrustVault security initialization">
+    <div class="intro-card">
+      <div class="intro-shield-ring" aria-hidden="true">
+        <div class="intro-pulse-ring"></div>
+        <div class="intro-shield-core">
+          <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="TrustVault logo">
+        </div>
+      </div>
+
+      <h1 class="intro-title">TrustVault</h1>
+      <p class="intro-subtitle">Opening your secure workspace...</p>
+
+      <div class="intro-progress-track" aria-hidden="true">
+        <div class="intro-progress-fill"></div>
+      </div>
+
+      <button type="button" id="skip-intro-btn" class="btn btn-ghost btn-sm intro-skip-btn">
+        Enter Portal &rarr;
+      </button>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Stage 2: Unified Centered Login Portal -->
+  <div id="auth-portal-wrap" class="auth-portal-wrap">
+    <header class="unified-topbar">
+      <a class="brand-lockup" href="{{ url_for('dashboard_bp.landing_page') }}">
+        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="TrustVault logo">
+        <span>TrustVault</span>
+      </a>
+      <button type="button" class="theme-toggle-btn js-theme-toggle" aria-label="Toggle light or dark theme">Theme</button>
+    </header>
+
+    <main class="auth-panel-card">
+      <div id="auth-alert-box" class="alert alert-error" style="{% if not error %}display:none;{% endif %}" role="alert">
+        {{ error or '' }}
+      </div>
+      {% if registered %}
+        <div class="alert alert-success" role="status">Account verified and active. Sign in below.</div>
+      {% endif %}
+      {% if logged_out %}
+        <div class="alert alert-info" role="status">Your server-side session has been revoked and signed out.</div>
+      {% endif %}
+      {% if reset_ok %}
+        <div class="alert alert-success" role="status">Password updated successfully. Sign in with your new credentials.</div>
+      {% endif %}
+
+      <!-- STEP 1: Role Selection Cards -->
+      <section id="view-role-select" aria-label="Choose access mode">
+        <div class="auth-panel-header">
+          <h2>Welcome to TrustVault</h2>
+          <p>Select your access portal to continue.</p>
+        </div>
+
+        <div class="role-card-grid">
+          <button type="button" class="role-card" id="choose-admin-btn">
+            <span class="role-card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/>
+              </svg>
+            </span>
+            <span>
+              <div class="role-card-title">Administrator</div>
+              <div class="role-card-desc">Manage your organisation, members and teams.</div>
+              <span class="role-card-cta">Continue as Admin &rarr;</span>
+            </span>
+          </button>
+
+          <button type="button" class="role-card" id="choose-user-btn">
+            <span class="role-card-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                <circle cx="9" cy="7" r="4"/>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              </svg>
+            </span>
+            <span>
+              <div class="role-card-title">User</div>
+              <div class="role-card-desc">Access your personal or organisational workspace.</div>
+              <span class="role-card-cta">Continue as User &rarr;</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- STEP 2A: Admin Login & Provisioned Setup -->
+      <section id="view-admin-login" style="display:none;" aria-label="Administrator access">
+        <button type="button" class="back-link-btn js-back-to-select">&larr; Switch access mode</button>
+        <div class="auth-panel-header" style="margin-bottom:1rem;">
+          <span class="badge badge-info">Admin Access</span>
+          <h2>Administrator Portal</h2>
+          <p>Sign in or provision an authorised organisation workspace.</p>
+        </div>
+
+        <div class="segmented-control" style="margin-bottom:1rem;" role="tablist" aria-label="Admin action">
+          <button type="button" class="segmented-btn active" id="subtab-admin-signin">Admin Sign In</button>
+          <button type="button" class="segmented-btn" id="subtab-admin-setup">Create Org &amp; Admin</button>
+        </div>
+
+        <form id="admin-login-form" method="post" action="{{ url_for('auth_bp.login_submit') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="portal" value="admin">
+
+          <div class="form-group">
+            <label class="form-label" for="admin-identifier">Email or authorised username</label>
+            <input class="form-control" id="admin-identifier" name="identifier" type="text" required autocomplete="username" placeholder="admin@company.com">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="admin-password">Password</label>
+            <div class="password-wrapper">
+              <input class="form-control" id="admin-password" name="password" type="password" required autocomplete="current-password">
+              <button type="button" class="toggle-password-btn" data-toggle-password="admin-password" aria-label="Show password">Show</button>
+            </div>
+          </div>
+
+          <div class="sub-links-row">
+            <label class="checkbox-label">
+              <input type="checkbox" name="remember_me" value="true">
+              <span>Remember me</span>
+            </label>
+            <a href="{{ url_for('auth_bp.admin_recover_page') }}">Forgot password?</a>
+          </div>
+
+          <button type="submit" class="btn btn-primary auth-submit">Sign In as Administrator</button>
+        </form>
+
+        <form id="admin-setup-form" style="display:none;" novalidate>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="adm-org-name">Company Name</label>
+              <input class="form-control" id="adm-org-name" type="text" required placeholder="Acme Corp">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="adm-org-code">Company ID</label>
+              <input class="form-control" id="adm-org-code" type="text" required placeholder="ACME-01">
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="adm-name">Admin Name</label>
+              <input class="form-control" id="adm-name" type="text" required placeholder="Dhanush Kumar">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="adm-username">Username</label>
+              <input class="form-control" id="adm-username" type="text" required placeholder="dhanush.admin">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="adm-email">Work Email (for OTP verification)</label>
+            <input class="form-control" id="adm-email" type="email" required placeholder="admin@company.com">
+          </div>
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="adm-password">Password</label>
+              <div class="password-wrapper">
+                <input class="form-control" id="adm-password" type="password" required minlength="10">
+                <button type="button" class="toggle-password-btn" data-toggle-password="adm-password">Show</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="adm-confirm">Confirm</label>
+              <div class="password-wrapper">
+                <input class="form-control" id="adm-confirm" type="password" required minlength="10">
+                <button type="button" class="toggle-password-btn" data-toggle-password="adm-confirm">Show</button>
+              </div>
+            </div>
+          </div>
+          <button type="submit" id="admin-setup-btn" class="btn btn-primary auth-submit">Create Company &amp; Admin Account</button>
+        </form>
+      </section>
+
+      <!-- STEP 2B: User Login & Registration -->
+      <section id="view-user-portal" style="display:none;" aria-label="User access">
+        <button type="button" class="back-link-btn js-back-to-select">&larr; Switch access mode</button>
+        <div class="auth-panel-header" style="margin-bottom:1rem;">
+          <h2>User Workspace Access</h2>
+          <p>Choose Personal Account or Organisation Account.</p>
+        </div>
+
+        <!-- Option A: Personal Account vs Option B: Organisation Account -->
+        <div class="segmented-control" role="tablist" aria-label="Account type">
+          <button type="button" class="segmented-btn active" id="tab-personal" role="tab" aria-selected="true">Personal Account</button>
+          <button type="button" class="segmented-btn" id="tab-organisation" role="tab" aria-selected="false">Organisation Account</button>
+        </div>
+
+        <!-- Personal Sub-panel -->
+        <div id="panel-personal">
+          <div class="segmented-control" style="margin-bottom:1rem;" role="tablist" aria-label="Personal action">
+            <button type="button" class="segmented-btn active" id="subtab-personal-signin">Sign In</button>
+            <button type="button" class="segmented-btn" id="subtab-personal-register">Create Account</button>
+          </div>
+
+          <!-- Personal Sign In -->
+          <form id="personal-login-form" method="post" action="{{ url_for('auth_bp.login_submit') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="portal" value="personal">
+
+            <div class="form-group">
+              <label class="form-label" for="personal-email">Email address</label>
+              <input class="form-control" id="personal-email" name="email" type="email" required autocomplete="email" value="{{ email or '' }}" placeholder="alice@example.com">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="personal-password">Password</label>
+              <div class="password-wrapper">
+                <input class="form-control" id="personal-password" name="password" type="password" required autocomplete="current-password">
+                <button type="button" class="toggle-password-btn" data-toggle-password="personal-password" aria-label="Show password">Show</button>
+              </div>
+            </div>
+
+            <div class="sub-links-row">
+              <label class="checkbox-label">
+                <input type="checkbox" name="remember_me" value="true">
+                <span>Remember me</span>
+              </label>
+              <a href="{{ url_for('auth_bp.forgot_password_page') }}">Forgot password?</a>
+            </div>
+
+            <button type="submit" class="btn btn-primary auth-submit">Sign In to Personal Vault</button>
+          </form>
+
+          <!-- Personal Registration (Triggers 6-digit OTP verification) -->
+          <form id="register-form" style="display:none;" method="post" action="{{ url_for('auth_bp.register_submit') }}" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+              <label class="form-label" for="reg-name">Full name</label>
+              <input class="form-control" id="reg-name" name="name" type="text" required minlength="2" maxlength="100" value="{{ name or '' }}" placeholder="Alice Mercer">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg-email">Email address</label>
+              <input class="form-control" id="reg-email" name="email" type="email" required value="{{ email or '' }}" placeholder="alice@example.com">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg-password">Password</label>
+              <div class="password-wrapper">
+                <input class="form-control" id="reg-password" name="password" type="password" required minlength="10" maxlength="128" autocomplete="new-password">
+                <button type="button" class="toggle-password-btn" data-toggle-password="reg-password" aria-label="Show password">Show</button>
+              </div>
+              <div class="password-hints">Min 10 characters with uppercase, lowercase, number, and symbol.</div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="reg-confirm-password">Confirm password</label>
+              <div class="password-wrapper">
+                <input class="form-control" id="reg-confirm-password" name="confirm_password" type="password" required minlength="10" maxlength="128" autocomplete="new-password">
+                <button type="button" class="toggle-password-btn" data-toggle-password="reg-confirm-password" aria-label="Show confirm password">Show</button>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary auth-submit" id="register-submit-btn">Create Account &amp; Send OTP</button>
+          </form>
+        </div>
+
+        <!-- Organisation Account Login -->
+        <div id="panel-organisation" style="display:none;">
+          <div class="alert alert-info" style="font-size:0.82rem;margin-bottom:1rem;">
+            Sign in with the username and credentials provisioned by your organisation administrator.
+          </div>
+          <form id="org-login-form" method="post" action="{{ url_for('auth_bp.login_submit') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="portal" value="organisation">
+
+            <div class="form-group">
+              <label class="form-label" for="org-username">Username</label>
+              <input class="form-control" id="org-username" name="username" type="text" required autocomplete="username" value="{{ username or '' }}" placeholder="alice.mercer">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="org-password">Password</label>
+              <div class="password-wrapper">
+                <input class="form-control" id="org-password" name="password" type="password" required autocomplete="current-password">
+                <button type="button" class="toggle-password-btn" data-toggle-password="org-password" aria-label="Show password">Show</button>
+              </div>
+            </div>
+
+            <div class="sub-links-row">
+              <label class="checkbox-label">
+                <input type="checkbox" name="remember_me" value="true">
+                <span>Remember me</span>
+              </label>
+              <a href="{{ url_for('auth_bp.forgot_password_page', mode='organisation') }}">Forgot password?</a>
+            </div>
+
+            <button type="submit" class="btn btn-primary auth-submit">Sign In to Organisation</button>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="auth-legal-footer">
+      <div class="trust-footer-copy">&copy; 2026 TrustVault</div>
+    </footer>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+{% endblock %}

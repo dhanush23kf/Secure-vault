@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}400 Bad Request — TrustVault{% endblock %}
+{% block body %}
+<div class="error-shell">
+  <div class="error-card">
+    <div class="error-code">400</div>
+    <h1>Invalid Request</h1>
+    <p>{{ error_message or "The request could not be processed." }}</p>
+    <a class="btn btn-primary" href="{{ url_for('dashboard_bp.landing_page') }}">Return Home</a>
+  </div>
+</div>
+{% endblock %}

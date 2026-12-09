@@ -1,0 +1,524 @@
+{% extends "_app_shell.html" %}
+{% set active_nav = 'admin' %}
+{% block title %}Admin Console — TrustVault{% endblock %}
+{% block page_heading %}
+  {% if overview.organisation %}
+    {{ overview.organisation.organisation_name }} &mdash; Administration
+  {% else %}
+    Platform Administration
+  {% endif %}
+{% endblock %}
+{% block page_content %}
+<div id="admin-console-root" data-admin-page="1">
+  <!-- SECTION 1: OVERVIEW -->
+  <section id="section-overview" class="admin-section active">
+    {% if is_super_admin and not user.organisation_id %}
+    <div class="alert alert-info" style="font-size:0.85rem;">
+      <strong>Platform Overview:</strong> Live counts across all organisations, accounts, and stored documents. Private document contents remain strictly inaccessible.
+    </div>
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Organisations</div>
+        <div class="stat-value">{{ overview.total_organisations }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Registered Users</div>
+        <div class="stat-value">{{ overview.total_members }}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:0.25rem;">
+          {{ overview.active_members }} active &middot; {{ overview.inactive_members }} inactive/pending
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Stored Documents</div>
+        <div class="stat-value">{{ overview.total_documents }}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:0.25rem;">
+          {{ (overview.total_storage_bytes / (1024 * 1024)) | round(2) }} MB active &middot; {{ overview.deleted_documents }} deleted
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Active Shares &amp; Sessions</div>
+        <div class="stat-value">{{ overview.active_shares }}</div>
+        <div style="font-size:0.78rem;color:var(--text-muted);margin-top:0.25rem;">
+          {{ overview.active_sessions }} live session(s) &middot; {{ overview.total_teams }} team(s)
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">All Organisations (Live Database Counts)</h2>
+        <span class="badge badge-info">{{ overview.organisations_summary | length }} orgs</span>
+      </div>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Company Name</th>
+              <th>Company ID</th>
+              <th>Status</th>
+              <th>Members</th>
+              <th>Teams</th>
+              <th>Documents</th>
+              <th>Created (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for org in overview.organisations_summary %}
+            <tr>
+              <td><strong>{{ org.organisation_name }}</strong></td>
+              <td class="mono">{{ org.organisation_code }}</td>
+              <td><span class="badge {% if org.status == 'active' %}badge-success{% else %}badge-danger{% endif %}">{{ org.status }}</span></td>
+              <td>{{ org.members_count }}</td>
+              <td>{{ org.teams_count }}</td>
+              <td>{{ org.documents_count }}</td>
+              <td class="mono">{{ org.created_at }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" style="color:var(--text-muted);text-align:center;">No organisations registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Members</div>
+        <div class="stat-value">{{ overview.total_members }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Active Members</div>
+        <div class="stat-value" style="color:var(--success);">{{ overview.active_members }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Inactive / Suspended</div>
+        <div class="stat-value" style="color:var(--warning);">{{ overview.inactive_members }}</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Total Teams</div>
+        <div class="stat-value">{{ overview.total_teams }}</div>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if password_requests %}
+    <div class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Pending Password Assistance Requests</h2>
+        <span class="badge badge-warning">{{ password_requests | length }} pending</span>
+      </div>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr><th>Username</th><th>Email</th><th>Note</th><th>Requested (UTC)</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            {% for req in password_requests %}
+            <tr>
+              <td><strong>{{ req.username }}</strong></td>
+              <td>{{ req.email }}</td>
+              <td>{{ req.reason or '—' }}</td>
+              <td class="mono">{{ req.created_at }}</td>
+              <td>
+                <button type="button" class="btn btn-primary btn-sm js-admin-reset-pw" data-user-id="{{ req.user_id }}" data-username="{{ req.username }}">Reset Password</button>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="grid-two">
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">{% if is_super_admin and not user.organisation_id %}Account Distribution{% else %}Team Distribution{% endif %}</h2>
+        </div>
+        <div class="panel-body">
+          {% if is_super_admin and not user.organisation_id %}
+            {% set max_u = [overview.total_members, 1] | max %}
+            <div class="chart-bar-list">
+              <div class="chart-bar-item">
+                <div class="chart-bar-meta"><span>Personal Users</span><span>{{ overview.personal_users_count }}</span></div>
+                <div class="chart-bar-track"><div class="chart-bar-fill" style="width: {{ ((overview.personal_users_count / max_u) * 100) | round(0) }}%;"></div></div>
+              </div>
+              <div class="chart-bar-item">
+                <div class="chart-bar-meta"><span>Organisation Accounts</span><span>{{ overview.org_users_count }}</span></div>
+                <div class="chart-bar-track"><div class="chart-bar-fill" style="width: {{ ((overview.org_users_count / max_u) * 100) | round(0) }}%;"></div></div>
+              </div>
+              <div class="chart-bar-item">
+                <div class="chart-bar-meta"><span>Platform Super Admins</span><span>{{ overview.super_admins_count }}</span></div>
+                <div class="chart-bar-track"><div class="chart-bar-fill" style="width: {{ ((overview.super_admins_count / max_u) * 100) | round(0) }}%;"></div></div>
+              </div>
+            </div>
+          {% elif overview.teams_breakdown %}
+            {% set max_members = [overview.total_members, 1] | max %}
+            <div class="chart-bar-list">
+              {% for t in overview.teams_breakdown %}
+              <div class="chart-bar-item">
+                <div class="chart-bar-meta">
+                  <span>{{ t.team_name }}</span>
+                  <span>{{ t.member_count }} member(s)</span>
+                </div>
+                <div class="chart-bar-track">
+                  <div class="chart-bar-fill" style="width: {{ ((t.member_count / max_members) * 100) | round(0) }}%;"></div>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p style="margin:0;color:var(--text-muted);font-size:0.88rem;">No teams created yet. Open the Teams tab to create one.</p>
+          {% endif %}
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2 class="panel-title">Recently Created Accounts</h2>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead><tr><th>Name</th><th>Username / Email</th><th>Status</th></tr></thead>
+            <tbody>
+              {% for acct in overview.recent_accounts %}
+              <tr>
+                <td>{{ acct.name }}</td>
+                <td>{{ acct.username or acct.email }}</td>
+                <td>
+                  <span class="badge {% if acct.status == 'active' %}badge-success{% else %}badge-warning{% endif %}">{{ acct.status }}</span>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="3" style="color:var(--text-muted);">No accounts created yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <!-- SECTION 2: ORGANISATION -->
+  <section id="section-organisation" class="admin-section">
+    {% if is_super_admin and not user.organisation_id %}
+    <div class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Registered Organisations (Read-Only)</h2>
+        <span class="badge badge-info">{{ overview.organisations_summary | length }} total</span>
+      </div>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr><th>Company Name</th><th>Company ID</th><th>Status</th><th>Members</th><th>Teams</th><th>Documents</th></tr>
+          </thead>
+          <tbody>
+            {% for org in overview.organisations_summary %}
+            <tr>
+              <td><strong>{{ org.organisation_name }}</strong></td>
+              <td class="mono">{{ org.organisation_code }}</td>
+              <td><span class="badge {% if org.status == 'active' %}badge-success{% else %}badge-danger{% endif %}">{{ org.status }}</span></td>
+              <td>{{ org.members_count }}</td>
+              <td>{{ org.teams_count }}</td>
+              <td>{{ org.documents_count }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="color:var(--text-muted);text-align:center;">No organisations registered yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% elif overview.organisation %}
+    <div class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Organisation Profile</h2>
+        <span class="badge badge-success">{{ overview.organisation.status | upper }}</span>
+      </div>
+      <div class="panel-body">
+        <form id="org-update-form" data-org-id="{{ overview.organisation.id }}" style="max-width:460px;">
+          <div class="form-group">
+            <label class="form-label" for="org-name-input">Company Name</label>
+            <input class="form-control" id="org-name-input" type="text" value="{{ overview.organisation.organisation_name }}" required minlength="2">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Company ID</label>
+            <input class="form-control mono" type="text" value="{{ overview.organisation.organisation_code }}" disabled>
+          </div>
+          <button type="submit" class="btn btn-primary">Save Company Name</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- SECTION 3: MEMBERS -->
+  <section id="section-members" class="admin-section">
+    <div class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Organisation Members ({{ members | length }})</h2>
+        <div class="filter-toolbar">
+          <input id="member-search-input" class="form-control filter-control-search" type="search" placeholder="Search name, username, email...">
+          <select id="member-team-filter" class="form-control filter-control-select">
+            <option value="">All Teams</option>
+            {% for t in teams %}
+            <option value="{{ t.team_name }}">{{ t.team_name }}</option>
+            {% endfor %}
+          </select>
+          <select id="member-status-filter" class="form-control filter-control-select">
+            <option value="">All Status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+            <option value="suspended">Suspended</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Member</th>
+              <th>Username</th>
+              <th>Team</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="members-tbody">
+            {% for m in members %}
+            <tr data-member-row="1" data-status="{{ m.status }}" data-team="{{ m.team_name or '' }}">
+              <td>
+                <strong>{{ m.name }}</strong>
+                <div style="font-size:0.79rem;color:var(--text-muted);">{{ m.email }}</div>
+              </td>
+              <td class="mono">{{ m.username or '—' }}</td>
+              <td>
+                {% if m.team_name %}{{ m.team_name }}{% elif m.organisation_name %}{{ m.organisation_name }}{% else %}Personal{% endif %}
+                {% if is_super_admin and m.organisation_name and m.team_name %}<div style="font-size:0.76rem;color:var(--text-muted);">{{ m.organisation_name }}</div>{% endif %}
+              </td>
+              <td><span class="badge badge-info">{{ m.role }}</span></td>
+              <td>
+                <span class="badge {% if m.status == 'active' %}badge-success{% else %}badge-danger{% endif %}">{{ m.status }}</span>
+                {% if m.must_change_password %}<span class="badge badge-warning">Temp PW</span>{% endif %}
+              </td>
+              <td>
+                {% if is_super_admin and not user.organisation_id %}
+                  <span style="font-size:0.8rem;color:var(--text-muted);">Read-Only</span>
+                {% elif m.id != user.id %}
+                <div class="action-row">
+                  <button type="button" class="btn btn-secondary btn-sm js-admin-edit-member"
+                          data-user-id="{{ m.id }}" data-name="{{ m.name }}" data-team-id="{{ m.team_id or '' }}">Edit</button>
+                  {% if m.status == 'active' %}
+                    <button type="button" class="btn btn-secondary btn-sm js-admin-status" data-user-id="{{ m.id }}" data-next-status="inactive">Deactivate</button>
+                  {% else %}
+                    <button type="button" class="btn btn-primary btn-sm js-admin-status" data-user-id="{{ m.id }}" data-next-status="active">Reactivate</button>
+                  {% endif %}
+                  <button type="button" class="btn btn-secondary btn-sm js-admin-reset-pw" data-user-id="{{ m.id }}" data-username="{{ m.username or m.email }}">Reset PW</button>
+                  <button type="button" class="btn btn-secondary btn-sm js-admin-revoke" data-user-id="{{ m.id }}">Revoke</button>
+                  <button type="button" class="btn btn-danger btn-sm js-admin-delete-member" data-user-id="{{ m.id }}" data-name="{{ m.name }}">Delete</button>
+                </div>
+                {% else %}
+                  <span style="font-size:0.8rem;color:var(--text-muted);">Current Admin</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="color:var(--text-muted);text-align:center;padding:2rem;">No members found in this organisation.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: TEAMS -->
+  <section id="section-teams" class="admin-section">
+    {% if is_super_admin and not user.organisation_id %}
+    <div class="panel">
+      <div class="panel-header"><h2 class="panel-title">All Organisation Teams (Read-Only)</h2></div>
+      <div class="table-responsive">
+        <table class="data-table">
+          <thead><tr><th>Team</th><th>Organisation</th><th>Members</th></tr></thead>
+          <tbody>
+            {% for t in teams %}
+            <tr>
+              <td><strong>{{ t.team_name }}</strong></td>
+              <td>{{ t.organisation_name or '—' }}</td>
+              <td>{{ t.member_count }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" style="color:var(--text-muted);">No teams created yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% else %}
+    <div class="grid-two">
+      <div class="panel">
+        <div class="panel-header"><h2 class="panel-title">Create Team</h2></div>
+        <div class="panel-body">
+          <form id="create-team-form">
+            <div class="form-group">
+              <label class="form-label" for="team-name-input">Team Name</label>
+              <input class="form-control" id="team-name-input" type="text" required minlength="2" placeholder="Development Team">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="team-desc-input">Description</label>
+              <input class="form-control" id="team-desc-input" type="text" placeholder="Core engineering operations">
+            </div>
+            <button type="submit" class="btn btn-primary">Create Team</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header"><h2 class="panel-title">Existing Teams ({{ teams | length }})</h2></div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead><tr><th>Team</th><th>Members</th><th>Action</th></tr></thead>
+            <tbody>
+              {% for t in teams %}
+              <tr>
+                <td>
+                  <strong>{{ t.team_name }}</strong>
+                  {% if t.description %}<div style="font-size:0.79rem;color:var(--text-muted);">{{ t.description }}</div>{% endif %}
+                </td>
+                <td>{{ t.member_count }}</td>
+                <td><button type="button" class="btn btn-danger btn-sm js-delete-team" data-team-id="{{ t.id }}" data-team-name="{{ t.team_name }}">Delete</button></td>
+              </tr>
+              {% else %}
+              <tr><td colspan="3" style="color:var(--text-muted);">No teams created yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    {% endif %}
+  </section>
+
+  <!-- SECTION 5: CREATE USER -->
+  {% if not (is_super_admin and not user.organisation_id) %}
+  <section id="section-create-user" class="admin-section">
+    <div class="panel" style="max-width:600px;">
+      <div class="panel-header">
+        <h2 class="panel-title">Create Organisational User</h2>
+        <span class="badge badge-info">Requires Password Change on 1st Login</span>
+      </div>
+      <div class="panel-body">
+        <div id="create-member-feedback" style="display:none;"></div>
+        <form id="create-member-form">
+          {% if is_super_admin and not user.organisation_id %}
+          <div class="form-group">
+            <label class="form-label" for="cu-org">Target Organisation</label>
+            <select class="form-control" id="cu-org" required>
+              <option value="">Select organisation...</option>
+              {% for o in organisations %}
+              <option value="{{ o.id }}">{{ o.organisation_name }} ({{ o.organisation_code }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          {% endif %}
+          <div class="form-group">
+            <label class="form-label" for="cu-name">Full Name</label>
+            <input class="form-control" id="cu-name" type="text" required minlength="2" placeholder="Bob Vance">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="cu-username">Username</label>
+            <input class="form-control" id="cu-username" type="text" required minlength="3" placeholder="bob.vance">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="cu-email">Work Email Address</label>
+            <input class="form-control" id="cu-email" type="email" required placeholder="bob.vance@company.com">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="cu-team">Team / Department</label>
+            <select class="form-control" id="cu-team">
+              <option value="">Unassigned</option>
+              {% for t in teams %}
+              <option value="{{ t.id }}">{{ t.team_name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="cu-role">Organisational Role</label>
+            <select class="form-control" id="cu-role">
+              <option value="organisation_user">Organisation User</option>
+              {% if is_super_admin %}
+              <option value="organisation_admin">Organisation Admin</option>
+              {% endif %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="cu-temp-pw">Temporary Password (leave blank to auto-generate)</label>
+            <div class="input-action-row">
+              <input class="form-control mono" id="cu-temp-pw" type="text" placeholder="Click Generate or enter custom">
+              <button type="button" id="generate-temp-pw-btn" class="btn btn-secondary">Generate</button>
+            </div>
+          </div>
+          <button type="submit" id="create-member-btn" class="btn btn-primary">Create Organisational Account</button>
+        </form>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+</div>
+
+<!-- One-Time Credentials Modal -->
+<div id="credentials-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cred-modal-title">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="cred-modal-title">Temporary Credentials Issued</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="close-cred-modal">Close</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-warning">
+        Copy these credentials now. The temporary password is shown only once and must be changed on first sign-in.
+      </div>
+      <div class="form-group">
+        <label class="form-label">Username</label>
+        <input id="issued-username" class="form-control mono" type="text" readonly>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Temporary Password</label>
+        <input id="issued-password" class="form-control mono" type="text" readonly>
+      </div>
+      <button type="button" id="copy-credentials-btn" class="btn btn-primary">Copy Credentials</button>
+    </div>
+  </div>
+</div>
+
+<!-- Edit Member Modal -->
+<div id="edit-member-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="edit-member-title">
+  <div class="modal-dialog">
+    <div class="modal-header">
+      <h3 id="edit-member-title">Edit Member</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="close-edit-member-modal">Close</button>
+    </div>
+    <div class="modal-body">
+      <form id="edit-member-form">
+        <input type="hidden" id="edit-member-id">
+        <div class="form-group">
+          <label class="form-label" for="edit-member-name">Full Name</label>
+          <input id="edit-member-name" class="form-control" type="text" required minlength="2">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="edit-member-team">Team</label>
+          <select id="edit-member-team" class="form-control">
+            <option value="">Unassigned</option>
+            {% for t in teams %}
+            <option value="{{ t.id }}">{{ t.team_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Member</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block page_scripts %}
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

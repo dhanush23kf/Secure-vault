@@ -1,0 +1,90 @@
+{% extends "_app_shell.html" %}
+{% set active_nav = 'dashboard' %}
+{% block title %}Workspace — TrustVault{% endblock %}
+{% block page_heading %}
+  {% if user.organisation_name %}
+    {{ user.organisation_name }} Workspace
+  {% else %}
+    Personal Workspace
+  {% endif %}
+{% endblock %}
+{% block page_content %}
+<section class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-label">Owned Documents</div>
+    <div class="stat-value">{{ stats.owned_count }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Shared With Me</div>
+    <div class="stat-value">{{ stats.shared_with_me_count }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active Outbound Shares</div>
+    <div class="stat-value">{{ stats.shared_by_me_count }}</div>
+  </div>
+</section>
+
+<div class="grid-two">
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Recent Uploads</h2>
+    </div>
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Format</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in recent_uploads %}
+          <tr>
+            <td>{{ doc.filename }}</td>
+            <td><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
+            <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" style="color:var(--text-muted);">No documents uploaded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <h2 class="panel-title">Recent Activity</h2>
+    </div>
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Action</th>
+            <th>Outcome</th>
+            <th>Timestamp (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in recent_activity %}
+          <tr>
+            <td><strong>{{ ev.action }}</strong></td>
+            <td>
+              {% if ev.outcome == 'success' %}
+                <span class="badge badge-success">{{ ev.outcome }}</span>
+              {% else %}
+                <span class="badge badge-danger">{{ ev.outcome }}</span>
+              {% endif %}
+            </td>
+            <td class="mono">{{ ev.timestamp }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="3" style="color:var(--text-muted);">No recent events recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

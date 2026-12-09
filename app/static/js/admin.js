@@ -1,0 +1,337 @@
+(function () {
+  "use strict";
+
+  var adminRoot = document.getElementById("admin-console-root");
+  if (!adminRoot) return;
+
+  var nav = document.getElementById("primary-sidebar-nav");
+  var navBtns = nav ? nav.querySelectorAll("[data-admin-section]") : [];
+  var sections = document.querySelectorAll(".admin-section");
+  var topTitle = document.getElementById("main-topbar-title");
+
+  function showSection(name) {
+    navBtns.forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-admin-section") === name);
+    });
+    sections.forEach(function (sec) {
+      sec.classList.toggle("active", sec.id === "section-" + name);
+    });
+    if (topTitle) {
+      var activeBtn = nav ? nav.querySelector('[data-admin-section="' + name + '"]') : null;
+      if (activeBtn) topTitle.textContent = "Administration — " + activeBtn.textContent;
+    }
+  }
+
+  navBtns.forEach(function (btn) {
+    btn.addEventListener("click", function (e) {
+      e.preventDefault();
+      var target = btn.getAttribute("data-admin-section");
+      showSection(target);
+      window.history.replaceState(null, "", "#" + target);
+    });
+  });
+
+  if (window.location.hash) {
+    var h = window.location.hash.replace("#", "");
+    if (document.getElementById("section-" + h)) showSection(h);
+  } else {
+    showSection("overview");
+  }
+
+  // Generate strong temporary password client-side helper
+  var genBtn = document.getElementById("generate-temp-pw-btn");
+  var tempPwInput = document.getElementById("cu-temp-pw");
+  if (genBtn && tempPwInput) {
+    genBtn.addEventListener("click", function () {
+      var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+      var lower = "abcdefghijkmnpqrstuvwxyz";
+      var digits = "23456789";
+      var syms = "!@#$%&*-_";
+      var all = upper + lower + digits + syms;
+      var arr = new Uint32Array(14);
+      window.crypto.getRandomValues(arr);
+      var chars = [
+        upper[arr[0] % upper.length],
+        lower[arr[1] % lower.length],
+        digits[arr[2] % digits.length],
+        syms[arr[3] % syms.length]
+      ];
+      for (var i = 4; i < 14; i++) {
+        chars.push(all[arr[i] % all.length]);
+      }
+      tempPwInput.value = chars.join("");
+    });
+  }
+
+  // Credentials modal
+  var credModal = document.getElementById("credentials-modal");
+  var closeCredBtn = document.getElementById("close-cred-modal");
+  var copyCredBtn = document.getElementById("copy-credentials-btn");
+  function openCredentialsModal(username, tempPassword) {
+    document.getElementById("issued-username").value = username;
+    document.getElementById("issued-password").value = tempPassword;
+    credModal.classList.add("open");
+  }
+  if (closeCredBtn) {
+    closeCredBtn.addEventListener("click", function () {
+      credModal.classList.remove("open");
+      window.location.hash = "members";
+      window.location.reload();
+    });
+  }
+  if (copyCredBtn) {
+    copyCredBtn.addEventListener("click", function () {
+      var text = "Username: " + document.getElementById("issued-username").value +
+        "\nTemporary Password: " + document.getElementById("issued-password").value;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text);
+        window.TrustVault.showToast("Credentials copied to clipboard.", "success");
+      }
+    });
+  }
+
+  // Create Organisational User
+  var createMemberForm = document.getElementById("create-member-form");
+  if (createMemberForm) {
+    createMemberForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var btn = document.getElementById("create-member-btn");
+      var fb = document.getElementById("create-member-feedback");
+      btn.disabled = true;
+      fb.style.display = "none";
+      try {
+        var orgSel = document.getElementById("cu-org");
+        var res = await window.TrustVault.apiFetch("/api/admin/members", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: document.getElementById("cu-name").value,
+            username: document.getElementById("cu-username").value,
+            email: document.getElementById("cu-email").value,
+            organisation_id: orgSel ? (orgSel.value || null) : null,
+            team_id: document.getElementById("cu-team").value || null,
+            role: document.getElementById("cu-role").value,
+            temporary_password: document.getElementById("cu-temp-pw").value || null
+          })
+        });
+        window.TrustVault.showToast("Organisational user created.", "success");
+        openCredentialsModal(res.temporary_credentials.username, res.temporary_credentials.temporary_password);
+      } catch (err) {
+        fb.className = "alert alert-error";
+        fb.textContent = err.message;
+        fb.style.display = "block";
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
+
+  // Member search and filter
+  var mSearch = document.getElementById("member-search-input");
+  var mTeam = document.getElementById("member-team-filter");
+  var mStatus = document.getElementById("member-status-filter");
+  function filterMembers() {
+    var q = mSearch ? mSearch.value.trim().toLowerCase() : "";
+    var t = mTeam ? mTeam.value : "";
+    var s = mStatus ? mStatus.value : "";
+    document.querySelectorAll("tr[data-member-row]").forEach(function (row) {
+      var matchQ = !q || row.textContent.toLowerCase().indexOf(q) !== -1;
+      var matchT = !t || (row.getAttribute("data-team") || "") === t;
+      var matchS = !s || (row.getAttribute("data-status") || "") === s;
+      row.style.display = (matchQ && matchT && matchS) ? "" : "none";
+    });
+  }
+  if (mSearch) mSearch.addEventListener("input", filterMembers);
+  if (mTeam) mTeam.addEventListener("change", filterMembers);
+  if (mStatus) mStatus.addEventListener("change", filterMembers);
+
+  // Edit member modal
+  var editModal = document.getElementById("edit-member-modal");
+  var closeEditBtn = document.getElementById("close-edit-member-modal");
+  var editForm = document.getElementById("edit-member-form");
+  if (closeEditBtn) closeEditBtn.addEventListener("click", function () { editModal.classList.remove("open"); });
+
+  document.querySelectorAll(".js-admin-edit-member").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.getElementById("edit-member-id").value = btn.getAttribute("data-user-id");
+      document.getElementById("edit-member-name").value = btn.getAttribute("data-name") || "";
+      document.getElementById("edit-member-team").value = btn.getAttribute("data-team-id") || "";
+      editModal.classList.add("open");
+    });
+  });
+
+  if (editForm) {
+    editForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var uid = document.getElementById("edit-member-id").value;
+      try {
+        await window.TrustVault.apiFetch("/api/admin/members/" + encodeURIComponent(uid), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: document.getElementById("edit-member-name").value,
+            team_id: document.getElementById("edit-member-team").value || ""
+          })
+        });
+        window.TrustVault.showToast("Member updated.", "success");
+        window.location.hash = "members";
+        window.location.reload();
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  }
+
+  // Member status toggle (Deactivate / Reactivate)
+  document.querySelectorAll(".js-admin-status").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var uid = btn.getAttribute("data-user-id");
+      var nextStatus = btn.getAttribute("data-next-status");
+      btn.disabled = true;
+      try {
+        var res = await window.TrustVault.apiFetch("/api/admin/members/" + encodeURIComponent(uid) + "/status", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: nextStatus })
+        });
+        window.TrustVault.showToast(res.message, "success");
+        window.location.hash = "members";
+        window.location.reload();
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+        btn.disabled = false;
+      }
+    });
+  });
+
+  // Reset password
+  document.querySelectorAll(".js-admin-reset-pw").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var uid = btn.getAttribute("data-user-id");
+      var uname = btn.getAttribute("data-username") || uid;
+      if (!window.confirm("Issue a new temporary password for \"" + uname + "\" and revoke active sessions?")) return;
+      try {
+        var res = await window.TrustVault.apiFetch("/api/admin/members/" + encodeURIComponent(uid) + "/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        openCredentialsModal(uname, res.temporary_password);
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  });
+
+  // Revoke access
+  document.querySelectorAll(".js-admin-revoke").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var uid = btn.getAttribute("data-user-id");
+      try {
+        var res = await window.TrustVault.apiFetch("/api/admin/members/" + encodeURIComponent(uid) + "/revoke-access", {
+          method: "POST"
+        });
+        window.TrustVault.showToast(res.message, "success");
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  });
+
+  // Delete member
+  document.querySelectorAll(".js-admin-delete-member").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var uid = btn.getAttribute("data-user-id");
+      var name = btn.getAttribute("data-name") || "this member";
+      if (!window.confirm("Permanently delete member \"" + name + "\"? Their active sessions and shares will be revoked.")) return;
+      try {
+        await window.TrustVault.apiFetch("/api/admin/members/" + encodeURIComponent(uid), { method: "DELETE" });
+        window.TrustVault.showToast("Member deleted.", "success");
+        window.location.hash = "members";
+        window.location.reload();
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  });
+
+  // Teams create & delete
+  var createTeamForm = document.getElementById("create-team-form");
+  if (createTeamForm) {
+    createTeamForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      try {
+        await window.TrustVault.apiFetch("/api/admin/teams", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            team_name: document.getElementById("team-name-input").value,
+            description: document.getElementById("team-desc-input").value
+          })
+        });
+        window.TrustVault.showToast("Team created.", "success");
+        window.location.hash = "teams";
+        window.location.reload();
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  }
+
+  document.querySelectorAll(".js-delete-team").forEach(function (btn) {
+    btn.addEventListener("click", async function () {
+      var tid = btn.getAttribute("data-team-id");
+      var tname = btn.getAttribute("data-team-name");
+      if (!window.confirm("Delete team \"" + tname + "\"?")) return;
+      try {
+        await window.TrustVault.apiFetch("/api/admin/teams/" + encodeURIComponent(tid), { method: "DELETE" });
+        window.TrustVault.showToast("Team deleted.", "success");
+        window.location.hash = "teams";
+        window.location.reload();
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  });
+
+  // Organisation update & Super-Admin create org
+  var orgUpdateForm = document.getElementById("org-update-form");
+  if (orgUpdateForm) {
+    orgUpdateForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var oid = orgUpdateForm.getAttribute("data-org-id");
+      try {
+        await window.TrustVault.apiFetch("/api/admin/organisation/" + encodeURIComponent(oid), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ organisation_name: document.getElementById("org-name-input").value })
+        });
+        window.TrustVault.showToast("Organisation updated.", "success");
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  }
+
+  var createOrgForm = document.getElementById("create-org-form");
+  if (createOrgForm) {
+    createOrgForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      try {
+        await window.TrustVault.apiFetch("/api/admin/organisations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            organisation_name: document.getElementById("new-org-name").value,
+            organisation_code: document.getElementById("new-org-code").value
+          })
+        });
+        window.TrustVault.showToast("Organisation created.", "success");
+        window.location.hash = "organisation";
+        window.location.reload();
+      } catch (err) {
+        window.TrustVault.showToast(err.message, "error");
+      }
+    });
+  }
+})();

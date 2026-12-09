@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Verify Your Email — TrustVault{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+{% block body %}
+<div class="centered-auth-shell">
+  <div style="width:100%;max-width:460px;display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;">
+    <a class="brand-lockup" href="{{ url_for('dashboard_bp.landing_page') }}">
+      <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="TrustVault logo">
+      <span>TrustVault</span>
+    </a>
+    <button type="button" class="theme-toggle-btn js-theme-toggle">Theme</button>
+  </div>
+
+  <main class="auth-panel-card" style="max-width:460px;">
+    <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+      <span class="role-card-icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="2" y="4" width="20" height="16" rx="2"/>
+          <path d="M22 6l-10 7L2 6"/>
+        </svg>
+      </span>
+      <div>
+        <span class="badge badge-info" id="otp-state-badge">OTP Sent</span>
+      </div>
+    </div>
+
+    <div class="auth-panel-header" style="margin-bottom:0.5rem;">
+      <h2>Verify your email address</h2>
+      <p>Enter the 6-digit security code sent to <strong>{{ masked_email }}</strong>. Expires in 5 minutes.</p>
+    </div>
+
+    <div id="otp-feedback" style="display:none;" role="alert"></div>
+
+    <form id="otp-verify-form" data-email="{{ email }}" data-cooldown="{{ cooldown_seconds }}">
+      <div class="otp-grid" role="group" aria-label="6-digit verification code">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="Digit 1">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 2">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 3">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 4">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 5">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 6">
+      </div>
+
+      <button type="submit" id="otp-verify-btn" class="btn btn-primary auth-submit">Verify Email &amp; Continue</button>
+    </form>
+
+    <div class="otp-status-row">
+      <button type="button" id="resend-otp-btn" class="btn btn-ghost btn-sm" disabled>
+        Resend code (<span id="resend-countdown">{{ cooldown_seconds }}</span>s)
+      </button>
+      <a href="{{ url_for('auth_bp.register_page') }}">Change email</a>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/otp.js') }}"></script>
+{% endblock %}

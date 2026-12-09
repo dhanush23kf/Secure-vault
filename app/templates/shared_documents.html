@@ -1,0 +1,65 @@
+{% extends "_app_shell.html" %}
+{% set active_nav = 'shared' %}
+{% block title %}Shared With Me — TrustVault{% endblock %}
+{% block page_heading %}Shared With Me{% endblock %}
+{% block page_content %}
+<section class="panel">
+  <div class="panel-header">
+    <h2 class="panel-title">Documents Shared With You</h2>
+    <span class="badge badge-info">{{ documents | length }} active shares</span>
+  </div>
+  <div class="table-responsive">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Document Name</th>
+          <th>Owner</th>
+          <th>Permission</th>
+          <th>Shared Date (UTC)</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for doc in documents %}
+        <tr>
+          <td>
+            <strong>{{ doc.filename }}</strong>
+            <div class="mono" style="color:var(--text-muted);">{{ doc.extension | upper }} &middot; {{ (doc.size / 1024) | round(1) }} KB</div>
+          </td>
+          <td>
+            {% if doc.owner %}
+              <div>{{ doc.owner.name }}</div>
+              <div style="font-size:0.8rem;color:var(--text-muted);">{{ doc.owner.email }}</div>
+            {% else %}
+              <span style="color:var(--text-muted);">Owner</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if doc.permission == 'download' %}
+              <span class="badge badge-success">Download</span>
+            {% else %}
+              <span class="badge badge-warning">View Only</span>
+            {% endif %}
+          </td>
+          <td class="mono">{{ doc.shared_at }}</td>
+          <td>
+            <div class="action-row">
+              <a class="btn btn-primary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a>
+              {% if doc.permission == 'download' %}
+                <a class="btn btn-secondary btn-sm" href="{{ url_for('document_bp.download_document', document_id=doc.id) }}">Download</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="5" style="color:var(--text-muted);text-align:center;padding:2rem;">
+            No documents are currently shared with you.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

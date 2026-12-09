@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Sign In — TrustVault{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+{% block body %}
+<div class="auth-layout">
+  <div class="auth-brand">
+    <a class="brand-lockup" href="{{ url_for('dashboard_bp.landing_page') }}">
+      <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="TrustVault logo">
+      <span>TrustVault</span>
+    </a>
+  </div>
+  <main class="auth-card">
+    <h1>Sign in to TrustVault</h1>
+    <p class="auth-subtitle">Access your private documents and shared vault.</p>
+
+    {% if registered %}
+      <div class="alert alert-success" role="status">Account created successfully. Please sign in.</div>
+    {% endif %}
+    {% if logged_out %}
+      <div class="alert alert-info" role="status">You have been signed out and your session has been revoked.</div>
+    {% endif %}
+    {% if error %}
+      <div class="alert alert-error" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form id="login-form" method="post" action="{{ url_for('auth_bp.login_submit') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <div class="form-group">
+        <label class="form-label" for="email">Email address</label>
+        <input class="form-control" id="email" name="email" type="email" required autocomplete="email" value="{{ email or '' }}" placeholder="alice@example.com">
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="password">Password</label>
+        <div class="password-wrapper">
+          <input class="form-control" id="password" name="password" type="password" required autocomplete="current-password">
+          <button type="button" class="toggle-password-btn" data-toggle-password="password" aria-label="Show password">Show</button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary auth-submit" id="login-submit-btn">Sign In</button>
+    </form>
+
+    <div class="auth-footer">
+      New to TrustVault? <a href="{{ url_for('auth_bp.register_page') }}">Create an account</a>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auth.js') }}"></script>
+{% endblock %}
