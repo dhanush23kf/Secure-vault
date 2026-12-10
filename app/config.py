@@ -74,6 +74,10 @@ class BaseConfig:
     SMTP_PASSWORD: str = os.environ.get("SMTP_PASSWORD", "").strip()
     SMTP_USE_TLS: bool = _parse_bool(os.environ.get("SMTP_USE_TLS"), True)
     MAIL_FROM: str = os.environ.get("MAIL_FROM", "no-reply@trustvault.local").strip()
+    BREVO_API_KEY: str = os.environ.get("BREVO_API_KEY", "").strip()
+    RESEND_API_KEY: str = os.environ.get("RESEND_API_KEY", "").strip()
+    EMAIL_WEBHOOK_URL: str = os.environ.get("EMAIL_WEBHOOK_URL", "").strip()
+    EMAIL_WEBHOOK_SECRET: str = os.environ.get("EMAIL_WEBHOOK_SECRET", "").strip()
 
     MAX_UPLOAD_SIZE: int = _parse_int(os.environ.get("MAX_UPLOAD_SIZE"), 26214400)
     MAX_CONTENT_LENGTH: int = MAX_UPLOAD_SIZE + 1024 * 1024  # Buffer for multipart headers

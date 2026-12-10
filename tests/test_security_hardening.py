@@ -274,3 +274,39 @@ def test_untrusted_host_returns_clean_400_not_500(app):
         app.config["TESTING"] = True
 
 
+def test_https_email_api_transports_work_without_smtp(app, monkeypatch):
+    import httpx
+
+    sent = []
+
+    class DummyResp:
+        def __init__(self, code: int):
+            self.status_code = code
+            self.text = "ok"
+
+    def _fake_post(url, **kwargs):
+        sent.append((url, kwargs))
+        return DummyResp(201)
+
+    monkeypatch.setattr(httpx, "post", _fake_post)
+    app.config["TESTING"] = False
+    app.config["APP_ENV"] = "production"
+    app.config["BREVO_API_KEY"] = "xkeysib-test-key"
+    try:
+        with app.app_context():
+            EmailService.send_otp_email(
+                to_email="user@example.com",
+                name="User",
+                otp_code="654321",
+                purpose="email_verification",
+            )
+        assert len(sent) == 1
+        assert sent[0][0] == "https://api.brevo.com/v3/smtp/email"
+        assert sent[0][1]["json"]["to"] == [{"email": "user@example.com"}]
+    finally:
+        app.config["TESTING"] = True
+        app.config["APP_ENV"] = "testing"
+        app.config["BREVO_API_KEY"] = ""
+
+
+

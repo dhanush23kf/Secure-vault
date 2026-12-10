@@ -9,6 +9,7 @@ import time
 from email.message import EmailMessage
 from typing import Any
 
+import httpx
 from flask import current_app
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,78 @@ class EmailService:
             return list(_TEST_OUTBOX)
 
     @staticmethod
+    def _send_via_https_api(
+        *,
+        to_email: str,
+        subject: str,
+        body_text: str,
+        mail_from: str,
+    ) -> bool:
+        """Send via HTTPS (port 443) for cloud hosts like Render Free Tier that block SMTP ports."""
+        brevo_key = (current_app.config.get("BREVO_API_KEY") or "").strip()
+        resend_key = (current_app.config.get("RESEND_API_KEY") or "").strip()
+        webhook_url = (current_app.config.get("EMAIL_WEBHOOK_URL") or "").strip()
+        webhook_secret = (current_app.config.get("EMAIL_WEBHOOK_SECRET") or "").strip()
+
+        if brevo_key:
+            try:
+                resp = httpx.post(
+                    "https://api.brevo.com/v3/smtp/email",
+                    headers={"api-key": brevo_key, "Content-Type": "application/json", "Accept": "application/json"},
+                    json={
+                        "sender": {"name": "TrustVault", "email": mail_from},
+                        "to": [{"email": to_email}],
+                        "subject": subject,
+                        "textContent": body_text,
+                    },
+                    timeout=15.0,
+                    trust_env=False,
+                )
+                if 200 <= resp.status_code < 300:
+                    return True
+                logger.error("Brevo API delivery failed (%s): %s", resp.status_code, resp.text[:300])
+            except Exception as exc:
+                logger.error("Brevo API request failed for %s: %s", to_email, exc)
+            raise EmailDeliveryError("Unable to deliver verification email via Brevo API.")
+
+        if resend_key:
+            try:
+                resp = httpx.post(
+                    "https://api.resend.com/emails",
+                    headers={"Authorization": f"Bearer {resend_key}", "Content-Type": "application/json"},
+                    json={"from": mail_from, "to": [to_email], "subject": subject, "text": body_text},
+                    timeout=15.0,
+                    trust_env=False,
+                )
+                if 200 <= resp.status_code < 300:
+                    return True
+                logger.error("Resend API delivery failed (%s): %s", resp.status_code, resp.text[:300])
+            except Exception as exc:
+                logger.error("Resend API request failed for %s: %s", to_email, exc)
+            raise EmailDeliveryError("Unable to deliver verification email via Resend API.")
+
+        if webhook_url:
+            try:
+                payload: dict[str, Any] = {"to": to_email, "subject": subject, "body": body_text}
+                if webhook_secret:
+                    payload["secret"] = webhook_secret
+                resp = httpx.post(
+                    webhook_url,
+                    json=payload,
+                    follow_redirects=True,
+                    timeout=15.0,
+                    trust_env=False,
+                )
+                if 200 <= resp.status_code < 300:
+                    return True
+                logger.error("Email webhook delivery failed (%s): %s", resp.status_code, resp.text[:300])
+            except Exception as exc:
+                logger.error("Email webhook request failed for %s: %s", to_email, exc)
+            raise EmailDeliveryError("Unable to deliver verification email via email webhook.")
+
+        return False
+
+    @staticmethod
     def send_email(
         *,
         to_email: str,
@@ -42,7 +115,7 @@ class EmailService:
         otp_code: str | None = None,
         purpose: str | None = None,
     ) -> None:
-        """Send an email via configured SMTP, or route to test/dev sink."""
+        """Send an email via HTTPS API (if configured), SMTP, or safe dev/test sink."""
         smtp_host = current_app.config.get("SMTP_HOST", "")
         mail_from = current_app.config.get("MAIL_FROM", "no-reply@trustvault.local")
         is_testing = bool(current_app.config.get("TESTING"))
@@ -61,9 +134,19 @@ class EmailService:
                 )
             return
 
+        if EmailService._send_via_https_api(
+            to_email=to_email,
+            subject=subject,
+            body_text=body_text,
+            mail_from=mail_from,
+        ):
+            return
+
         if not smtp_host:
             if app_env == "production":
-                raise EmailDeliveryError("SMTP_HOST must be configured in production for email delivery.")
+                raise EmailDeliveryError(
+                    "Email delivery is not configured for production (set BREVO_API_KEY, RESEND_API_KEY, EMAIL_WEBHOOK_URL, or SMTP_HOST)."
+                )
             # Local development fallback: log securely to server console without returning OTP to HTTP client
             logger.info(
                 "[DEV EMAIL OUTBOX] To=%s | Subject=%s | Purpose=%s | OTP=%s",
@@ -88,12 +171,18 @@ class EmailService:
         last_exc: Exception | None = None
         for attempt in range(2):
             try:
-                with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
-                    if use_tls:
-                        server.starttls()
-                    if smtp_user and smtp_password:
-                        server.login(smtp_user, smtp_password)
-                    server.send_message(msg)
+                if smtp_port == 465:
+                    with smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=10) as server:
+                        if smtp_user and smtp_password:
+                            server.login(smtp_user, smtp_password)
+                        server.send_message(msg)
+                else:
+                    with smtplib.SMTP(smtp_host, smtp_port, timeout=10) as server:
+                        if use_tls:
+                            server.starttls()
+                        if smtp_user and smtp_password:
+                            server.login(smtp_user, smtp_password)
+                        server.send_message(msg)
                 return
             except (smtplib.SMTPServerDisconnected, TimeoutError, OSError) as exc:
                 last_exc = exc

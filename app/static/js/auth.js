@@ -12,6 +12,9 @@
     box.className = "alert " + (type === "success" ? "alert-success" : "alert-error");
     box.textContent = message;
     box.style.display = "block";
+    if (box.scrollIntoView) {
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   }
 
   function hideAlert(boxId) {
@@ -169,16 +172,19 @@
         credentials: "same-origin",
         body: JSON.stringify(payload)
       });
-      var data = await res.json();
+      var contentType = res.headers.get("content-type") || "";
+      var data = contentType.indexOf("application/json") !== -1 ? await res.json() : null;
       if (!res.ok) {
         if (data && data.requires_verification && data.redirect_to) {
           window.location.href = data.redirect_to;
           return;
         }
-        throw new Error((data && data.error) || "Authentication failed.");
+        throw new Error((data && data.error) || ("Service unavailable (" + res.status + "). Please try again."));
       }
-      if (data.redirect_to) {
+      if (data && data.redirect_to) {
         window.location.href = data.redirect_to;
+      } else {
+        setButtonLoading(btn, false);
       }
     } catch (err) {
       showAlert(alertId, err.message, "error");
