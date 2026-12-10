@@ -9,25 +9,64 @@
   {% endif %}
 {% endblock %}
 {% block page_content %}
+<section class="workspace-hero spotlight-card">
+  <div>
+    <h2 class="workspace-hero-title">Welcome back, {{ user.name }}</h2>
+    <p class="workspace-hero-sub">
+      {% if user.organisation_name %}
+        {{ user.organisation_name }}{% if user.team_name %} &middot; {{ user.team_name }}{% endif %} &mdash; Private workspace ready.
+      {% else %}
+        Your private encrypted document vault and access ledger.
+      {% endif %}
+    </p>
+  </div>
+  <div class="action-row">
+    <a class="btn btn-primary" href="{{ url_for('dashboard_bp.my_documents_page') }}#upload">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      <span>Upload Confidential File</span>
+    </a>
+    <a class="btn btn-secondary" href="{{ url_for('audit_bp.audit_page') }}">Activity Trail</a>
+  </div>
+</section>
+
 <section class="stats-grid">
-  <div class="stat-card">
-    <div class="stat-label">Owned Documents</div>
-    <div class="stat-value">{{ stats.owned_count }}</div>
+  <div class="stat-card spotlight-card">
+    <div class="stat-card-top">
+      <div class="stat-label">Owned Documents</div>
+      <span class="stat-icon-badge" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </span>
+    </div>
+    <div class="stat-value tnum">{{ stats.owned_count }}</div>
+    <div class="stat-meta">Private by default until shared</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-label">Shared With Me</div>
-    <div class="stat-value">{{ stats.shared_with_me_count }}</div>
+  <div class="stat-card spotlight-card">
+    <div class="stat-card-top">
+      <div class="stat-label">Shared With Me</div>
+      <span class="stat-icon-badge" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+      </span>
+    </div>
+    <div class="stat-value tnum">{{ stats.shared_with_me_count }}</div>
+    <div class="stat-meta">Active inbound permissions</div>
   </div>
-  <div class="stat-card">
-    <div class="stat-label">Active Outbound Shares</div>
-    <div class="stat-value">{{ stats.shared_by_me_count }}</div>
+  <div class="stat-card spotlight-card">
+    <div class="stat-card-top">
+      <div class="stat-label">Outbound Shares</div>
+      <span class="stat-icon-badge" aria-hidden="true">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/></svg>
+      </span>
+    </div>
+    <div class="stat-value tnum">{{ stats.shared_by_me_count }}</div>
+    <div class="stat-meta">Revocable at any moment</div>
   </div>
 </section>
 
 <div class="grid-two">
-  <section class="panel">
+  <section class="panel spotlight-card">
     <div class="panel-header">
       <h2 class="panel-title">Recent Uploads</h2>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('dashboard_bp.my_documents_page') }}">Open Vault &rarr;</a>
     </div>
     <div class="table-responsive">
       <table class="data-table">
@@ -41,49 +80,41 @@
         <tbody>
           {% for doc in recent_uploads %}
           <tr>
-            <td>{{ doc.filename }}</td>
+            <td><strong>{{ doc.filename }}</strong></td>
             <td><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
-            <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a></td>
+            <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">Inspect</a></td>
           </tr>
           {% else %}
-          <tr><td colspan="3" style="color:var(--text-muted);">No documents uploaded yet.</td></tr>
+          <tr><td colspan="3" style="color:var(--text-muted);text-align:center;padding:1.5rem;">No documents uploaded yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </section>
 
-  <section class="panel">
+  <section class="panel spotlight-card">
     <div class="panel-header">
-      <h2 class="panel-title">Recent Activity</h2>
+      <h2 class="panel-title">Live Security Activity</h2>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('audit_bp.audit_page') }}">Full Ledger &rarr;</a>
     </div>
-    <div class="table-responsive">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Action</th>
-            <th>Outcome</th>
-            <th>Timestamp (UTC)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for ev in recent_activity %}
-          <tr>
-            <td><strong>{{ ev.action }}</strong></td>
-            <td>
-              {% if ev.outcome == 'success' %}
-                <span class="badge badge-success">{{ ev.outcome }}</span>
-              {% else %}
-                <span class="badge badge-danger">{{ ev.outcome }}</span>
-              {% endif %}
-            </td>
-            <td class="mono">{{ ev.timestamp }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="3" style="color:var(--text-muted);">No recent events recorded.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+    <div class="timeline-list">
+      {% for ev in recent_activity %}
+      <div class="timeline-item">
+        <div>
+          <strong style="font-size:0.88rem;">{{ ev.action }}</strong>
+          <div class="mono" style="color:var(--text-muted);font-size:0.75rem;">{{ ev.timestamp }}</div>
+        </div>
+        {% if ev.outcome == 'success' %}
+          <span class="badge badge-success">{{ ev.outcome }}</span>
+        {% else %}
+          <span class="badge badge-danger">{{ ev.outcome }}</span>
+        {% endif %}
+      </div>
+      {% else %}
+      <div style="color:var(--text-muted);text-align:center;padding:1.5rem;font-size:0.88rem;">
+        No recent activity recorded yet.
+      </div>
+      {% endfor %}
     </div>
   </section>
 </div>
