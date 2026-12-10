@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from flask import (
     Blueprint,
+    Response,
     current_app,
     g,
     jsonify,
@@ -12,6 +13,7 @@ from flask import (
     request,
     url_for,
 )
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from app.models.users import is_admin_role, serialize_user
 from app.models.verifications import mask_email
@@ -33,6 +35,36 @@ from app.services.email_service import EmailDeliveryError
 from app.services.otp_service import OtpError
 
 auth_bp = Blueprint("auth_bp", __name__)
+
+PENDING_EMAIL_COOKIE_NAME = "tv_pending_email"
+
+
+def _email_serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="tv-pending-email")
+
+
+def _set_pending_email_cookie(resp: Response, email: str) -> None:
+    token = _email_serializer().dumps(email)
+    resp.set_cookie(
+        PENDING_EMAIL_COOKIE_NAME,
+        token,
+        max_age=1800,
+        httponly=True,
+        secure=bool(current_app.config.get("SESSION_COOKIE_SECURE")),
+        samesite=current_app.config.get("SESSION_COOKIE_SAMESITE", "Lax"),
+        path="/",
+    )
+
+
+def _read_pending_email_cookie() -> str:
+    raw = request.cookies.get(PENDING_EMAIL_COOKIE_NAME)
+    if not raw:
+        return ""
+    try:
+        val = _email_serializer().loads(raw, max_age=1800)
+        return str(val).strip() if val else ""
+    except (BadSignature, SignatureExpired):
+        return ""
 
 
 def _client_ip() -> str:
@@ -117,26 +149,28 @@ def register_submit():
         )
 
     if is_json:
-        return (
-            jsonify(
-                {
-                    "message": "Verification code sent. Please verify your email address.",
-                    "user": user,
-                    "requires_verification": True,
-                    "masked_email": user.get("masked_email"),
-                    "redirect_to": url_for("auth_bp.verify_email_page", email=user["email"]),
-                }
-            ),
-            201,
+        resp = jsonify(
+            {
+                "message": "Verification code sent. Please verify your email address.",
+                "user": user,
+                "requires_verification": True,
+                "masked_email": user.get("masked_email"),
+                "redirect_to": url_for("auth_bp.verify_email_page"),
+            }
         )
-    return redirect(url_for("auth_bp.verify_email_page", email=user["email"]))
+        resp.status_code = 201
+        _set_pending_email_cookie(resp, user["email"])
+        return resp
+    resp = redirect(url_for("auth_bp.verify_email_page"))
+    _set_pending_email_cookie(resp, user["email"])
+    return resp
 
 
 @auth_bp.get("/verify-email")
 def verify_email_page():
     if getattr(g, "current_user", None) is not None:
         return redirect(_post_login_redirect(g.current_user))
-    email = (request.args.get("email") or "").strip()
+    email = (request.args.get("email") or _read_pending_email_cookie() or "").strip()
     return render_template(
         "verify_email.html",
         email=email,
@@ -149,7 +183,7 @@ def verify_email_page():
 @csrf_protect
 def verify_otp_submit():
     payload = request.get_json(silent=True) or request.form or {}
-    email = (payload.get("email") or "").strip()
+    email = (payload.get("email") or _read_pending_email_cookie() or "").strip()
     otp = (payload.get("otp") or "").strip()
 
     try:
@@ -171,6 +205,7 @@ def verify_otp_submit():
     resp.status_code = 200
     set_session_cookie(resp, raw_token, remember_me=False)
     resp.delete_cookie(PREAUTH_COOKIE_NAME, path="/")
+    resp.delete_cookie(PENDING_EMAIL_COOKIE_NAME, path="/")
     return resp
 
 
@@ -197,24 +232,24 @@ def admin_register_submit():
     except EmailDeliveryError as exc:
         return jsonify({"error": str(exc)}), 503
 
-    return (
-        jsonify(
-            {
-                "message": "Verification code sent to administrator email.",
-                "user": admin_user,
-                "requires_verification": True,
-                "redirect_to": url_for("auth_bp.verify_email_page", email=admin_user["email"]),
-            }
-        ),
-        201,
+    resp = jsonify(
+        {
+            "message": "Verification code sent to administrator email.",
+            "user": admin_user,
+            "requires_verification": True,
+            "redirect_to": url_for("auth_bp.verify_email_page"),
+        }
     )
+    resp.status_code = 201
+    _set_pending_email_cookie(resp, admin_user["email"])
+    return resp
 
 
 @auth_bp.post("/api/auth/resend-otp")
 @csrf_protect
 def resend_otp_submit():
     payload = request.get_json(silent=True) or request.form or {}
-    email = (payload.get("email") or "").strip()
+    email = (payload.get("email") or _read_pending_email_cookie() or "").strip()
     try:
         masked = AuthService.resend_registration_otp(email=email)
     except OtpError as exc:
@@ -293,19 +328,21 @@ def login_submit():
         )
     except EmailNotVerifiedError as exc:
         if is_json:
-            return (
-                jsonify(
-                    {
-                        "error": str(exc),
-                        "requires_verification": True,
-                        "email": exc.email,
-                        "masked_email": exc.masked_email,
-                        "redirect_to": url_for("auth_bp.verify_email_page", email=exc.email),
-                    }
-                ),
-                403,
+            resp = jsonify(
+                {
+                    "error": str(exc),
+                    "requires_verification": True,
+                    "email": exc.email,
+                    "masked_email": exc.masked_email,
+                    "redirect_to": url_for("auth_bp.verify_email_page"),
+                }
             )
-        return redirect(url_for("auth_bp.verify_email_page", email=exc.email))
+            resp.status_code = 403
+            _set_pending_email_cookie(resp, exc.email)
+            return resp
+        resp = redirect(url_for("auth_bp.verify_email_page"))
+        _set_pending_email_cookie(resp, exc.email)
+        return resp
     except AuthenticationError as exc:
         if is_json:
             return jsonify({"error": str(exc)}), 401
