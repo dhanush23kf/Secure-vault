@@ -117,22 +117,113 @@
     });
   }
 
-  // Audit table search/filter
-  var auditSearch = document.getElementById("audit-search-input");
-  var auditOutcome = document.getElementById("audit-outcome-filter");
-  function filterAuditRows() {
-    var q = auditSearch ? auditSearch.value.trim().toLowerCase() : "";
-    var outcome = auditOutcome ? auditOutcome.value : "";
-    document.querySelectorAll("tr[data-audit-row]").forEach(function (row) {
-      var text = row.textContent.toLowerCase();
-      var rowOutcome = row.getAttribute("data-outcome") || "";
-      var matchQ = !q || text.indexOf(q) !== -1;
-      var matchOutcome = !outcome || rowOutcome === outcome;
-      row.style.display = (matchQ && matchOutcome) ? "" : "none";
-    });
+  function setupFilterPagination(cfg) {
+    var rows = Array.prototype.slice.call(document.querySelectorAll(cfg.rowSelector));
+    if (!rows.length) return;
+    var state = { page: 1, expandedAll: false };
+
+    function render() {
+      var q = cfg.searchEl ? cfg.searchEl.value.trim().toLowerCase() : "";
+      var outcome = cfg.outcomeEl ? cfg.outcomeEl.value : "";
+      var matched = rows.filter(function (row) {
+        var text = (row.getAttribute(cfg.textAttr || "data-action") || row.textContent || "").toLowerCase();
+        var rowOutcome = row.getAttribute("data-outcome") || "";
+        return (!q || text.indexOf(q) !== -1) && (!outcome || rowOutcome === outcome);
+      });
+
+      var sizeVal = cfg.sizeSelect ? cfg.sizeSelect.value : String(cfg.defaultPageSize);
+      var pageSize = (state.expandedAll || sizeVal === "all")
+        ? Math.max(matched.length, 1)
+        : Math.max(parseInt(sizeVal, 10) || cfg.defaultPageSize, 1);
+
+      var totalPages = Math.max(Math.ceil(matched.length / pageSize), 1);
+      if (state.page > totalPages) state.page = totalPages;
+      if (state.page < 1) state.page = 1;
+
+      var startIdx = (state.page - 1) * pageSize;
+      var endIdx = startIdx + pageSize;
+
+      rows.forEach(function (row) { row.style.display = "none"; });
+      matched.slice(startIdx, endIdx).forEach(function (row) { row.style.display = ""; });
+
+      if (cfg.emptyEl) {
+        cfg.emptyEl.style.display = matched.length === 0 ? "flex" : "none";
+      }
+      if (cfg.summaryEl) {
+        if (matched.length === 0) {
+          cfg.summaryEl.textContent = "0 matching events";
+        } else {
+          var shownEnd = Math.min(endIdx, matched.length);
+          cfg.summaryEl.textContent = "Showing " + (startIdx + 1) + "-" + shownEnd + " of " + matched.length;
+        }
+      }
+      if (cfg.pageInfoEl) {
+        cfg.pageInfoEl.textContent = state.page + " / " + totalPages;
+      }
+      if (cfg.prevBtn) cfg.prevBtn.disabled = state.page <= 1 || matched.length === 0;
+      if (cfg.nextBtn) cfg.nextBtn.disabled = state.page >= totalPages || matched.length === 0;
+    }
+
+    function resetAndRender() {
+      state.page = 1;
+      render();
+    }
+
+    if (cfg.searchEl) cfg.searchEl.addEventListener("input", resetAndRender);
+    if (cfg.outcomeEl) cfg.outcomeEl.addEventListener("change", resetAndRender);
+    if (cfg.sizeSelect) cfg.sizeSelect.addEventListener("change", resetAndRender);
+    if (cfg.prevBtn) {
+      cfg.prevBtn.addEventListener("click", function () {
+        if (state.page > 1) { state.page -= 1; render(); }
+      });
+    }
+    if (cfg.nextBtn) {
+      cfg.nextBtn.addEventListener("click", function () {
+        state.page += 1;
+        render();
+      });
+    }
+    if (cfg.toggleBtn) {
+      var idleToggleText = cfg.toggleBtn.textContent || "More";
+      cfg.toggleBtn.addEventListener("click", function () {
+        state.expandedAll = !state.expandedAll;
+        state.page = 1;
+        cfg.toggleBtn.setAttribute("data-expanded", state.expandedAll ? "1" : "0");
+        cfg.toggleBtn.textContent = state.expandedAll ? "Show less" : idleToggleText;
+        render();
+      });
+    }
+
+    render();
   }
-  if (auditSearch) auditSearch.addEventListener("input", filterAuditRows);
-  if (auditOutcome) auditOutcome.addEventListener("change", filterAuditRows);
+
+  // Dashboard Recent Activity Filter + Pagination + More toggle (4 visible initially)
+  setupFilterPagination({
+    rowSelector: "[data-dash-activity-row]",
+    textAttr: "data-action",
+    searchEl: document.getElementById("dash-activity-search"),
+    outcomeEl: document.getElementById("dash-activity-outcome"),
+    emptyEl: document.getElementById("dash-activity-empty-filter"),
+    summaryEl: document.getElementById("dash-activity-summary"),
+    pageInfoEl: document.getElementById("dash-activity-page-info"),
+    prevBtn: document.getElementById("dash-activity-prev"),
+    nextBtn: document.getElementById("dash-activity-next"),
+    toggleBtn: document.getElementById("toggle-activity-btn"),
+    defaultPageSize: 4
+  });
+
+  // Audit table search/filter + pagination
+  setupFilterPagination({
+    rowSelector: "tr[data-audit-row]",
+    searchEl: document.getElementById("audit-search-input"),
+    outcomeEl: document.getElementById("audit-outcome-filter"),
+    sizeSelect: document.getElementById("audit-page-size"),
+    summaryEl: document.getElementById("audit-page-summary"),
+    pageInfoEl: document.getElementById("audit-page-info"),
+    prevBtn: document.getElementById("audit-prev-btn"),
+    nextBtn: document.getElementById("audit-next-btn"),
+    defaultPageSize: 10
+  });
 
   // Admin verify chain button
   var verifyBtn = document.getElementById("verify-audit-btn");

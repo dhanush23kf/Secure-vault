@@ -9,28 +9,109 @@
   {% endif %}
 {% endblock %}
 {% block page_content %}
-<section class="stats-grid">
-  <div class="stat-card">
-    <div class="stat-label">Owned Documents</div>
-    <div class="stat-value">{{ stats.owned_count }}</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">Shared With Me</div>
-    <div class="stat-value">{{ stats.shared_with_me_count }}</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-label">Active Outbound Shares</div>
-    <div class="stat-value">{{ stats.shared_by_me_count }}</div>
-  </div>
+{% set first_name = (user.name or user.username or user.email or 'User').split()[0] %}
+<div class="dashboard-welcome">
+  <h1 class="welcome-title">Welcome back, {{ first_name }}!</h1>
+  <p class="welcome-sub">Here's what's happening in your TrustVault workspace today.</p>
+</div>
+
+<section class="dashboard-summary-row">
+  <a class="stat-card stat-card-link stat-card-blue" href="{{ url_for('dashboard_bp.shared_documents_page') }}">
+    <div class="stat-card-row">
+      <span class="stat-icon-badge" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+        </svg>
+      </span>
+      <div class="stat-content">
+        <div class="stat-label">Shared With Me</div>
+        <div class="stat-value">{{ stats.shared_with_me_count }}</div>
+        <div class="stat-sub"><span class="stat-sub-up">&rarr;</span> Open received files</div>
+      </div>
+    </div>
+    <svg class="stat-watermark" width="84" height="84" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M16 11c1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3 1.34 3 3 3zm-8 0c1.66 0 3-1.34 3-3S9.66 5 8 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+    </svg>
+  </a>
+
+  <a class="stat-card stat-card-link stat-card-violet" href="{{ url_for('dashboard_bp.my_documents_page') }}">
+    <div class="stat-card-row">
+      <span class="stat-icon-badge" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+        </svg>
+      </span>
+      <div class="stat-content">
+        <div class="stat-label">I Shared</div>
+        <div class="stat-value">{{ stats.shared_by_me_count }}</div>
+        <div class="stat-sub"><span class="stat-sub-up">&rarr;</span> Manage active shares</div>
+      </div>
+    </div>
+    <svg class="stat-watermark" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+      <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+    </svg>
+  </a>
+
+  <section class="panel panel-glass panel-team panel-team-compact" id="dashboard-team-panel" data-is-org="{{ '1' if user.organisation_id else '0' }}">
+    <div class="panel-header panel-header-clean">
+      <div class="panel-title-wrap">
+        <span class="panel-title-icon panel-title-icon-mint" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/>
+          </svg>
+        </span>
+        <h2 class="panel-title" id="dashboard-team-heading">
+          {% if user.team_name %}Team Members &mdash; {{ user.team_name }}{% else %}Team Members{% endif %}
+        </h2>
+      </div>
+      {% if user.organisation_id %}
+        <span class="badge badge-success" id="dashboard-team-count">{{ team_members | length }} {{ 'member' if (team_members | length) == 1 else 'members' }}</span>
+      {% else %}
+        <span class="badge badge-neutral" id="dashboard-team-count">Personal</span>
+      {% endif %}
+    </div>
+    <div class="panel-body team-panel-body">
+      {% if not user.organisation_id %}
+        <div class="team-empty-note">Personal workspace &mdash; join or create an organisation to collaborate with team members.</div>
+      {% elif team_members %}
+        <div id="dashboard-team-grid" class="team-members-grid">
+          {% for member in team_members %}
+          <div class="team-member-chip">
+            <span class="team-member-avatar" aria-hidden="true">{{ member.initials }}</span>
+            <div class="team-member-meta">
+              <div class="team-member-name">
+                {{ member.name }}
+                {% if member.is_self %}<span class="team-you-badge">You</span>{% endif %}
+              </div>
+              <div class="team-member-email">{{ member.email }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="team-empty-note">No team members found in your workspace yet.</div>
+      {% endif %}
+    </div>
+  </section>
 </section>
 
 <div class="grid-two">
-  <section class="panel">
-    <div class="panel-header">
-      <h2 class="panel-title">Recent Uploads</h2>
+  <section class="panel panel-glass">
+    <div class="panel-header panel-header-clean">
+      <div class="panel-title-wrap">
+        <span class="panel-title-icon panel-title-icon-blue" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>
+          </svg>
+        </span>
+        <h2 class="panel-title">Recent Uploads</h2>
+      </div>
+      <a class="panel-view-link" href="{{ url_for('dashboard_bp.my_documents_page') }}">View all &rarr;</a>
     </div>
-    <div class="table-responsive">
-      <table class="data-table">
+
+    {% if recent_uploads %}
+    <div class="table-responsive uploads-scroll-wrap">
+      <table class="data-table data-table-clean">
         <thead>
           <tr>
             <th>Document</th>
@@ -41,50 +122,127 @@
         <tbody>
           {% for doc in recent_uploads %}
           <tr>
-            <td>{{ doc.filename }}</td>
+            <td><strong>{{ doc.filename }}</strong></td>
             <td><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
             <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a></td>
           </tr>
-          {% else %}
-          <tr><td colspan="3" style="color:var(--text-muted);">No documents uploaded yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    {% else %}
+    <div class="uploads-empty-stage">
+      <div class="uploads-empty-orb" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>
+        </svg>
+        <span class="uploads-empty-badge">&uarr;</span>
+      </div>
+      <div class="empty-state-title">No recent uploads</div>
+      <div class="empty-state-desc">Upload your first document to get started.</div>
+      <a class="btn btn-primary btn-sm uploads-empty-cta" href="{{ url_for('dashboard_bp.my_documents_page') }}">&uarr;&nbsp; Upload Document</a>
+    </div>
+    {% endif %}
   </section>
 
-  <section class="panel">
-    <div class="panel-header">
-      <h2 class="panel-title">Recent Activity</h2>
+  <section class="panel panel-glass panel-activity" id="dashboard-activity-panel">
+    <div class="panel-header panel-header-clean">
+      <div class="panel-title-wrap">
+        <span class="panel-title-icon panel-title-icon-blue" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+        </span>
+        <h2 class="panel-title">Recent Activity</h2>
+      </div>
+      <a class="panel-view-link" href="{{ url_for('audit_bp.audit_page') }}">View all &rarr;</a>
     </div>
-    <div class="table-responsive">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Action</th>
-            <th>Outcome</th>
-            <th>Timestamp (UTC)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for ev in recent_activity %}
-          <tr>
-            <td><strong>{{ ev.action }}</strong></td>
-            <td>
-              {% if ev.outcome == 'success' %}
-                <span class="badge badge-success">{{ ev.outcome }}</span>
-              {% else %}
-                <span class="badge badge-danger">{{ ev.outcome }}</span>
-              {% endif %}
-            </td>
-            <td class="mono">{{ ev.timestamp }}</td>
-          </tr>
-          {% else %}
-          <tr><td colspan="3" style="color:var(--text-muted);">No recent events recorded.</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
+
+    {% if recent_activity %}
+    <div id="dash-activity-expanded">
+      <div class="activity-toolbar activity-toolbar-clean">
+        <input id="dash-activity-search" class="form-control activity-filter-input" type="search" placeholder="Filter actions...">
+        <select id="dash-activity-outcome" class="form-control activity-filter-select" aria-label="Filter by outcome">
+          <option value="">All outcomes</option>
+          <option value="success">Success</option>
+          <option value="denied">Denied</option>
+          <option value="failure">Failure</option>
+        </select>
+      </div>
+
+      <div class="table-responsive activity-scroll-wrap">
+        <table class="data-table data-table-clean" id="dash-activity-feed">
+          <thead>
+            <tr>
+              <th>Action</th>
+              <th>Outcome</th>
+              <th>Timestamp (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for ev in recent_activity %}
+            <tr data-dash-activity-row="1"
+                data-outcome="{{ ev.outcome }}"
+                data-action="{{ (ev.action ~ ' ' ~ (ev.action | replace('_', ' '))) | lower }}">
+              <td>
+                <span class="activity-action-cell">
+                  <span class="activity-row-icon" aria-hidden="true">
+                    {% if 'login_failed' in ev.action %}
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    {% elif 'login' in ev.action or 'logout' in ev.action %}
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    {% elif 'view' in ev.action %}
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                    {% elif 'share' in ev.action %}
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+                    {% elif 'denied' in ev.action %}
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    {% elif 'revoke' in ev.action %}
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                    {% else %}
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                    {% endif %}
+                  </span>
+                  <span class="activity-action-name">{{ ev.action }}</span>
+                </span>
+              </td>
+              <td>
+                {% if ev.outcome == 'success' %}
+                  <span class="badge badge-success">{{ ev.outcome | title }}</span>
+                {% else %}
+                  <span class="badge badge-danger">{{ ev.outcome | title }}</span>
+                {% endif %}
+              </td>
+              <td class="mono activity-ts-cell">{{ ev.timestamp }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div id="dash-activity-empty-filter" class="empty-state-box" style="display:none;">
+        <div class="empty-state-title">No matching activity</div>
+        <div class="empty-state-desc">Try clearing or changing the search and outcome filter.</div>
+      </div>
+
+      <div class="activity-pagination-bar" id="dash-activity-footer">
+        <span class="pagination-summary" id="dash-activity-summary">Showing events</span>
+        <div class="pagination-controls">
+          <button type="button" id="dash-activity-prev" class="btn btn-secondary btn-sm">Prev</button>
+          <span class="pagination-page-indicator" id="dash-activity-page-info">1 / 1</span>
+          <button type="button" id="dash-activity-next" class="btn btn-secondary btn-sm">Next</button>
+          {% if recent_activity | length > 4 %}
+          <button type="button" id="toggle-activity-btn" class="btn btn-primary btn-sm" data-expanded="0">More ({{ recent_activity | length }})</button>
+          {% endif %}
+        </div>
+      </div>
     </div>
+    {% else %}
+    <div class="empty-state-box">
+      <div class="empty-state-title">No recent events recorded</div>
+      <div class="empty-state-desc">Security actions and document access logs will appear here.</div>
+    </div>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

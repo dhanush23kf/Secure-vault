@@ -187,24 +187,24 @@ def verify_otp_submit():
     otp = (payload.get("otp") or "").strip()
 
     try:
-        user, raw_token, _ = AuthService.verify_registration_otp(
+        user, _, _ = AuthService.verify_registration_otp(
             email=email,
             otp_code=otp,
             ip_address=_client_ip(),
+            issue_session=False,
         )
     except OtpError as exc:
         return jsonify({"error": str(exc)}), exc.status_code
 
     resp = jsonify(
         {
-            "message": "Email verified successfully. Redirecting to your workspace...",
+            "message": "Email verified successfully. Please sign in to continue.",
             "user": serialize_user(user),
-            "redirect_to": _post_login_redirect(user),
+            "requires_login": True,
+            "redirect_to": url_for("auth_bp.login_page", mode="signin", registered="1"),
         }
     )
     resp.status_code = 200
-    set_session_cookie(resp, raw_token, remember_me=False)
-    resp.delete_cookie(PREAUTH_COOKIE_NAME, path="/")
     resp.delete_cookie(PENDING_EMAIL_COOKIE_NAME, path="/")
     return resp
 
@@ -292,9 +292,10 @@ def login_submit():
     is_json = request.is_json
     payload = request.get_json(silent=True) if is_json else request.form
 
-    portal = ((payload or {}).get("portal") or "personal").strip().lower()
-    if portal not in {"personal", "organisation", "admin"}:
-        portal = "personal"
+    raw_portal = (payload or {}).get("portal")
+    portal = raw_portal.strip().lower() if isinstance(raw_portal, str) and raw_portal.strip() else ""
+    if portal not in {"personal", "organisation", "admin", "unified"}:
+        portal = "unified" if (payload or {}).get("identifier") else "personal"
 
     email = (payload or {}).get("email", "")
     username = (payload or {}).get("username", "")
@@ -323,7 +324,14 @@ def login_submit():
             resp.headers["Retry-After"] = str(exc.retry_after)
             return resp
         return (
-            render_template("landing.html", initial_mode=portal, error=str(exc), email=email, username=username),
+            render_template(
+                "landing.html",
+                initial_mode=portal,
+                error=str(exc),
+                email=email,
+                username=username,
+                identifier=identifier,
+            ),
             429,
         )
     except EmailNotVerifiedError as exc:
@@ -347,7 +355,14 @@ def login_submit():
         if is_json:
             return jsonify({"error": str(exc)}), 401
         return (
-            render_template("landing.html", initial_mode=portal, error=str(exc), email=email, username=username),
+            render_template(
+                "landing.html",
+                initial_mode=portal,
+                error=str(exc),
+                email=email,
+                username=username,
+                identifier=identifier,
+            ),
             401,
         )
 

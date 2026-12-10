@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from flask import Blueprint, g, jsonify, redirect, render_template, url_for
 
 from app.extensions import get_client, get_db
@@ -16,6 +18,89 @@ from app.services.document_service import DocumentService
 from app.services.permission_service import PermissionService
 
 dashboard_bp = Blueprint("dashboard_bp", __name__)
+
+
+def _resolve_user_org_context(user: dict[str, Any]) -> dict[str, Any]:
+    """Resolve read-only company, team, and organisation admin display details."""
+    db = get_db()
+    org_name = None
+    org_code = None
+    team_name = None
+    org_admin = None
+
+    org_id = user.get("organisation_id")
+    if org_id:
+        org = db.organisations.find_one(
+            {"_id": org_id},
+            {"organisation_name": 1, "organisation_code": 1},
+        )
+        if org:
+            org_name = org.get("organisation_name")
+            org_code = org.get("organisation_code")
+
+        admin_doc = db.users.find_one(
+            {
+                "organisation_id": org_id,
+                "role": {"$in": ["organisation_admin", "admin"]},
+                "status": {"$ne": "deleted"},
+            },
+            {"name": 1, "email": 1},
+        )
+        if admin_doc is None and user.get("created_by"):
+            admin_doc = db.users.find_one(
+                {"_id": user["created_by"], "status": {"$ne": "deleted"}},
+                {"name": 1, "email": 1},
+            )
+        if admin_doc:
+            org_admin = {
+                "name": admin_doc.get("name", ""),
+                "email": admin_doc.get("email", ""),
+            }
+
+    if user.get("team_id"):
+        team = db.teams.find_one({"_id": user["team_id"]}, {"team_name": 1})
+        team_name = team.get("team_name") if team else None
+
+    teammates: list[dict[str, Any]] = []
+    if org_id:
+        member_query: dict[str, Any] = {
+            "organisation_id": org_id,
+            "status": {"$ne": "deleted"},
+            "role": {"$nin": ["organisation_admin", "admin", "super_admin"]},
+        }
+        if user.get("team_id"):
+            member_query["team_id"] = user["team_id"]
+
+        docs = list(
+            db.users.find(
+                member_query,
+                {"_id": 1, "name": 1, "email": 1, "username": 1},
+            )
+            .sort("name", 1)
+            .limit(100)
+        )
+        current_uid = str(user["_id"])
+        for doc in docs:
+            raw_name = (doc.get("name") or doc.get("username") or doc.get("email") or "Member").strip()
+            parts = raw_name.split()
+            initials = (parts[0][0] + parts[1][0]).upper() if len(parts) > 1 else raw_name[:2].upper()
+            teammates.append(
+                {
+                    "id": str(doc["_id"]),
+                    "name": raw_name,
+                    "email": doc.get("email", ""),
+                    "initials": initials,
+                    "is_self": str(doc["_id"]) == current_uid,
+                }
+            )
+
+    return {
+        "organisation_name": org_name,
+        "organisation_code": org_code,
+        "team_name": team_name,
+        "org_admin": org_admin,
+        "team_members": teammates,
+    }
 
 
 @dashboard_bp.get("/")
@@ -49,14 +134,7 @@ def dashboard_page():
     )
     recent_activity = AuditService.list_user_activity(user_id, limit=10)
 
-    org_name = None
-    team_name = None
-    if user.get("organisation_id"):
-        org = db.organisations.find_one({"_id": user["organisation_id"]}, {"organisation_name": 1})
-        org_name = org["organisation_name"] if org else None
-    if user.get("team_id"):
-        team = db.teams.find_one({"_id": user["team_id"]}, {"team_name": 1})
-        team_name = team["team_name"] if team else None
+    ctx = _resolve_user_org_context(user)
 
     stats = {
         "owned_count": len(owned_docs),
@@ -65,7 +143,13 @@ def dashboard_page():
     }
     return render_template(
         "dashboard.html",
-        user=serialize_user(user, organisation_name=org_name, team_name=team_name),
+        user=serialize_user(
+            user,
+            organisation_name=ctx["organisation_name"],
+            team_name=ctx["team_name"],
+        ),
+        org_admin=ctx["org_admin"],
+        team_members=ctx["team_members"],
         stats=stats,
         recent_uploads=owned_docs[:5],
         recent_activity=recent_activity,
@@ -77,9 +161,14 @@ def dashboard_page():
 def my_documents_page():
     user = g.current_user
     owned_docs = DocumentService.list_owned_documents(user)
+    ctx = _resolve_user_org_context(user)
     return render_template(
         "my_documents.html",
-        user=serialize_user(user),
+        user=serialize_user(
+            user,
+            organisation_name=ctx["organisation_name"],
+            team_name=ctx["team_name"],
+        ),
         documents=owned_docs,
     )
 
@@ -89,9 +178,14 @@ def my_documents_page():
 def shared_documents_page():
     user = g.current_user
     shared_docs = DocumentService.list_shared_with_user(user)
+    ctx = _resolve_user_org_context(user)
     return render_template(
         "shared_documents.html",
-        user=serialize_user(user),
+        user=serialize_user(
+            user,
+            organisation_name=ctx["organisation_name"],
+            team_name=ctx["team_name"],
+        ),
         documents=shared_docs,
     )
 
@@ -130,7 +224,18 @@ def document_viewer_page(document_id: str):
 @dashboard_bp.get("/profile")
 @login_required
 def profile_page():
-    return render_template("profile.html", user=serialize_user(g.current_user))
+    user = g.current_user
+    ctx = _resolve_user_org_context(user)
+    return render_template(
+        "profile.html",
+        user=serialize_user(
+            user,
+            organisation_name=ctx["organisation_name"],
+            team_name=ctx["team_name"],
+        ),
+        organisation_code=ctx["organisation_code"],
+        org_admin=ctx["org_admin"],
+    )
 
 
 @dashboard_bp.get("/health")

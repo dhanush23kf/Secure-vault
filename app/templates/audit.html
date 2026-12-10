@@ -80,5 +80,21 @@
       </tbody>
     </table>
   </div>
+  {% if events %}
+  <div class="activity-pagination-bar" id="audit-pagination-bar">
+    <span class="pagination-summary" id="audit-page-summary">Showing events</span>
+    <div class="pagination-controls">
+      <select id="audit-page-size" class="form-control activity-filter-select" aria-label="Rows per page" style="width:auto;min-width:110px;">
+        <option value="10" selected>10 / page</option>
+        <option value="25">25 / page</option>
+        <option value="50">50 / page</option>
+        <option value="all">Show all</option>
+      </select>
+      <button type="button" id="audit-prev-btn" class="btn btn-secondary btn-sm">Prev</button>
+      <span class="pagination-page-indicator" id="audit-page-info">1 / 1</span>
+      <button type="button" id="audit-next-btn" class="btn btn-secondary btn-sm">Next</button>
+    </div>
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

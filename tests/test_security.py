@@ -139,6 +139,18 @@ def test_httpx_wsgi_integration_flow(app):
             headers={"X-CSRF-Token": verify_csrf},
         )
         assert verify.status_code == 200
+        assert verify.json()["requires_login"] is True
+        login_csrf = extract_csrf_from_html(client.get("/login").text)
+        login_resp = client.post(
+            "/login",
+            json={
+                "portal": "personal",
+                "email": "httpx@example.com",
+                "password": TEST_PW,
+                "csrf_token": login_csrf,
+            },
+        )
+        assert login_resp.status_code == 200
         assert client.get("/api/auth/me").status_code == 200
 
 

@@ -139,7 +139,9 @@ class UserSessionHelper:
                     headers={"X-CSRF-Token": csrf},
                 )
                 assert verify_resp.status_code == 200
-                self.refresh_csrf("/dashboard")
+                assert verify_resp.get_json()["requires_login"] is True
+                login_resp = self.login(portal="personal")
+                assert login_resp.status_code == 200
         return resp
 
     def login(self, portal: str = "personal", remember_me: bool = False) -> Any:

@@ -33,25 +33,35 @@
     }
   }
 
-  // Password show/hide toggles
-  document.querySelectorAll("[data-toggle-password]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var targetId = btn.getAttribute("data-toggle-password");
-      var input = document.getElementById(targetId);
-      if (!input) return;
-      var showing = input.type === "text";
-      input.type = showing ? "password" : "text";
+  // Password show/hide toggles (delegated so clicks on nested text/icons always work)
+  var EYE_OPEN_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  var EYE_OFF_SVG = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-toggle-password]");
+    if (!btn) return;
+    var targetId = btn.getAttribute("data-toggle-password");
+    var input = document.getElementById(targetId);
+    if (!input) return;
+    var showing = input.type === "text";
+    input.type = showing ? "password" : "text";
+    if (btn.classList.contains("toggle-password-icon")) {
+      btn.innerHTML = showing ? EYE_OPEN_SVG : EYE_OFF_SVG;
+      btn.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+    } else {
       btn.textContent = showing ? "Show" : "Hide";
-    });
+    }
   });
 
   // Intro Splash -> Centered Auth Portal Transition + Role/Tab Switching
   var portalRoot = document.querySelector(".auth-unified, .auth-split");
   var introScreen = document.getElementById("auth-intro-screen");
-  var skipIntroBtn = document.getElementById("skip-intro-btn");
-  var viewSelect = document.getElementById("view-role-select");
-  var viewAdmin = document.getElementById("view-admin-login");
+  var viewOrgSetup = document.getElementById("view-org-setup");
   var viewUser = document.getElementById("view-user-portal");
+  var orgSetupTopBtn = document.getElementById("choose-org-setup-btn");
+  var topOrgBtnLabel = document.getElementById("top-org-btn-label");
+  var userPortalTitle = document.getElementById("user-portal-title");
+  var userPortalSubtitle = document.getElementById("user-portal-subtitle");
 
   function openAuthPortal() {
     if (!portalRoot) return;
@@ -64,98 +74,84 @@
     }
   }
 
+  var introTimer = null;
   if (portalRoot && portalRoot.getAttribute("data-skip-intro") !== "1") {
     var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var introTimer = setTimeout(openAuthPortal, reducedMotion ? 200 : 1550);
-    if (skipIntroBtn) {
-      skipIntroBtn.addEventListener("click", function () {
-        clearTimeout(introTimer);
-        openAuthPortal();
-      });
-    }
+    introTimer = setTimeout(openAuthPortal, reducedMotion ? 200 : 1550);
   } else if (portalRoot) {
     openAuthPortal();
   }
 
-  var tabPersonal = document.getElementById("tab-personal");
-  var tabOrg = document.getElementById("tab-organisation");
-  var panelPersonal = document.getElementById("panel-personal");
-  var panelOrg = document.getElementById("panel-organisation");
-
-  var subSignin = document.getElementById("subtab-personal-signin");
-  var subRegister = document.getElementById("subtab-personal-register");
-  var personalLoginForm = document.getElementById("personal-login-form");
+  var unifiedLoginForm = document.getElementById("unified-login-form");
   var registerForm = document.getElementById("register-form");
-  var adminLoginForm = document.getElementById("admin-login-form");
   var adminSetupForm = document.getElementById("admin-setup-form");
-  var subAdminSignin = document.getElementById("subtab-admin-signin");
-  var subAdminSetup = document.getElementById("subtab-admin-setup");
-  var orgLoginForm = document.getElementById("org-login-form");
-
-  function switchAdminAction(action) {
-    if (!subAdminSignin || !subAdminSetup) return;
-    var isSignin = action === "signin";
-    subAdminSignin.classList.toggle("active", isSignin);
-    subAdminSetup.classList.toggle("active", !isSignin);
-    adminLoginForm.style.display = isSignin ? "block" : "none";
-    adminSetupForm.style.display = isSignin ? "none" : "block";
-  }
 
   function setPortalMode(mode) {
-    if (!viewSelect) return;
-    viewSelect.style.display = "none";
-    viewAdmin.style.display = "none";
-    viewUser.style.display = "none";
+    if (!viewUser && !viewOrgSetup) return;
+    if (viewOrgSetup) viewOrgSetup.style.display = "none";
+    if (viewUser) viewUser.style.display = "none";
 
-    if (mode === "admin") {
-      viewAdmin.style.display = "block";
-    } else if (mode === "organisation") {
-      viewUser.style.display = "block";
-      switchUserType("organisation");
-    } else if (mode === "personal" || mode === "personal_register") {
-      viewUser.style.display = "block";
-      switchUserType("personal");
-      switchPersonalAction(mode === "personal_register" ? "register" : "signin");
+    var isOrg = mode === "org_setup";
+    if (orgSetupTopBtn) {
+      orgSetupTopBtn.classList.toggle("is-active", isOrg);
+      orgSetupTopBtn.setAttribute("data-top-action", isOrg ? "signin" : "org_setup");
+    }
+    if (topOrgBtnLabel) {
+      topOrgBtnLabel.textContent = isOrg ? "Sign in" : "Create organisation";
+    }
+
+    if (isOrg) {
+      if (viewOrgSetup) viewOrgSetup.style.display = "block";
     } else {
-      viewSelect.style.display = "block";
+      if (viewUser) viewUser.style.display = "block";
+      switchAuthAction(mode === "personal_register" ? "register" : "signin");
     }
   }
 
-  function switchUserType(kind) {
-    if (!tabPersonal || !tabOrg) return;
-    var isPersonal = kind === "personal";
-    tabPersonal.classList.toggle("active", isPersonal);
-    tabPersonal.setAttribute("aria-selected", isPersonal ? "true" : "false");
-    tabOrg.classList.toggle("active", !isPersonal);
-    tabOrg.setAttribute("aria-selected", !isPersonal ? "true" : "false");
-    panelPersonal.style.display = isPersonal ? "block" : "none";
-    panelOrg.style.display = isPersonal ? "none" : "block";
-  }
-
-  function switchPersonalAction(action) {
-    if (!subSignin || !subRegister) return;
+  function switchAuthAction(action) {
     var isSignin = action === "signin";
-    subSignin.classList.toggle("active", isSignin);
-    subRegister.classList.toggle("active", !isSignin);
-    personalLoginForm.style.display = isSignin ? "block" : "none";
-    registerForm.style.display = isSignin ? "none" : "block";
+    if (unifiedLoginForm) unifiedLoginForm.style.display = isSignin ? "block" : "none";
+    if (registerForm) registerForm.style.display = isSignin ? "none" : "block";
+    if (userPortalTitle) {
+      userPortalTitle.textContent = isSignin ? "Sign in to TrustVault" : "Create your account";
+    }
+    if (userPortalSubtitle) {
+      userPortalSubtitle.textContent = isSignin
+        ? "Enter your credentials to access your vault."
+        : "Register with your email and verify via OTP.";
+    }
   }
 
   if (portalRoot) {
-    setPortalMode(portalRoot.getAttribute("data-initial-mode") || "select");
-    var chooseAdmin = document.getElementById("choose-admin-btn");
-    var chooseUser = document.getElementById("choose-user-btn");
-    if (chooseAdmin) chooseAdmin.addEventListener("click", function () { hideAlert("auth-alert-box"); setPortalMode("admin"); });
-    if (chooseUser) chooseUser.addEventListener("click", function () { hideAlert("auth-alert-box"); setPortalMode("personal"); });
-    document.querySelectorAll(".js-back-to-select").forEach(function (b) {
-      b.addEventListener("click", function () { hideAlert("auth-alert-box"); setPortalMode("select"); });
+    setPortalMode(portalRoot.getAttribute("data-initial-mode") || "signin");
+    document.addEventListener("click", function (e) {
+      if (e.target.closest("#skip-intro-btn") || (introScreen && e.target.closest("#auth-intro-screen"))) {
+        if (introTimer) clearTimeout(introTimer);
+        openAuthPortal();
+        return;
+      }
+      var topBtn = e.target.closest("#choose-org-setup-btn");
+      if (topBtn) {
+        hideAlert("auth-alert-box");
+        var action = topBtn.getAttribute("data-top-action") || "org_setup";
+        setPortalMode(action);
+        return;
+      }
+      if (e.target.closest("#choose-user-btn") || e.target.closest("#go-to-org-login-btn") || e.target.closest(".js-back-to-select")) {
+        hideAlert("auth-alert-box");
+        setPortalMode("signin");
+        return;
+      }
+      if (e.target.closest("#subtab-signin")) {
+        hideAlert("auth-alert-box");
+        switchAuthAction("signin");
+        return;
+      }
+      if (e.target.closest("#subtab-register")) {
+        hideAlert("auth-alert-box");
+        switchAuthAction("register");
+      }
     });
-    if (tabPersonal) tabPersonal.addEventListener("click", function () { hideAlert("auth-alert-box"); switchUserType("personal"); });
-    if (tabOrg) tabOrg.addEventListener("click", function () { hideAlert("auth-alert-box"); switchUserType("organisation"); });
-    if (subSignin) subSignin.addEventListener("click", function () { hideAlert("auth-alert-box"); switchPersonalAction("signin"); });
-    if (subRegister) subRegister.addEventListener("click", function () { hideAlert("auth-alert-box"); switchPersonalAction("register"); });
-    if (subAdminSignin) subAdminSignin.addEventListener("click", function () { hideAlert("auth-alert-box"); switchAdminAction("signin"); });
-    if (subAdminSetup) subAdminSetup.addEventListener("click", function () { hideAlert("auth-alert-box"); switchAdminAction("setup"); });
   }
 
   async function submitJsonAuth(url, payload, btn, alertId) {
@@ -192,63 +188,44 @@
     }
   }
 
-  if (personalLoginForm) {
-    personalLoginForm.addEventListener("submit", function (e) {
+  if (unifiedLoginForm) {
+    unifiedLoginForm.addEventListener("submit", function (e) {
       e.preventDefault();
-      var rem = personalLoginForm.querySelector('input[name="remember_me"]');
+      var rem = unifiedLoginForm.querySelector('input[name="remember_me"]');
       submitJsonAuth(
         "/login",
         {
-          portal: "personal",
-          email: document.getElementById("personal-email").value,
-          password: document.getElementById("personal-password").value,
+          portal: "unified",
+          identifier: document.getElementById("login-identifier").value,
+          password: document.getElementById("login-password").value,
           remember_me: rem ? rem.checked : false
         },
-        personalLoginForm.querySelector('button[type="submit"]'),
+        unifiedLoginForm.querySelector('button[type="submit"]'),
         "auth-alert-box"
       );
     });
   }
 
-  if (orgLoginForm) {
-    orgLoginForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var rem = orgLoginForm.querySelector('input[name="remember_me"]');
-      submitJsonAuth(
-        "/login",
-        {
-          portal: "organisation",
-          username: document.getElementById("org-username").value,
-          password: document.getElementById("org-password").value,
-          remember_me: rem ? rem.checked : false
-        },
-        orgLoginForm.querySelector('button[type="submit"]'),
-        "auth-alert-box"
-      );
-    });
-  }
-
-  if (adminLoginForm) {
-    adminLoginForm.addEventListener("submit", function (e) {
-      e.preventDefault();
-      var rem = adminLoginForm.querySelector('input[name="remember_me"]');
-      submitJsonAuth(
-        "/login",
-        {
-          portal: "admin",
-          identifier: document.getElementById("admin-identifier").value,
-          password: document.getElementById("admin-password").value,
-          remember_me: rem ? rem.checked : false
-        },
-        adminLoginForm.querySelector('button[type="submit"]'),
-        "auth-alert-box"
-      );
-    });
+  function validateStrongPassword(pw, confirmPw) {
+    var errors = [];
+    if (pw.length < 10) errors.push("Password must be at least 10 characters.");
+    if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) {
+      errors.push("Password must contain uppercase, lowercase, a digit, and a symbol.");
+    }
+    if (pw !== confirmPw) errors.push("Passwords do not match.");
+    return errors;
   }
 
   if (adminSetupForm) {
     adminSetupForm.addEventListener("submit", function (e) {
       e.preventDefault();
+      var pw = document.getElementById("adm-password").value;
+      var confirmPw = document.getElementById("adm-confirm").value;
+      var errors = validateStrongPassword(pw, confirmPw);
+      if (errors.length > 0) {
+        showAlert("auth-alert-box", errors.join(" "), "error");
+        return;
+      }
       submitJsonAuth(
         "/api/auth/admin-register",
         {
@@ -257,8 +234,8 @@
           name: document.getElementById("adm-name").value,
           username: document.getElementById("adm-username").value,
           email: document.getElementById("adm-email").value,
-          password: document.getElementById("adm-password").value,
-          confirm_password: document.getElementById("adm-confirm").value
+          password: pw,
+          confirm_password: confirmPw
         },
         document.getElementById("admin-setup-btn"),
         "auth-alert-box"
@@ -271,12 +248,7 @@
       e.preventDefault();
       var pw = document.getElementById("reg-password").value;
       var confirmPw = document.getElementById("reg-confirm-password").value;
-      var errors = [];
-      if (pw.length < 10) errors.push("Password must be at least 10 characters.");
-      if (!/[A-Z]/.test(pw) || !/[a-z]/.test(pw) || !/[0-9]/.test(pw) || !/[^A-Za-z0-9]/.test(pw)) {
-        errors.push("Password must contain uppercase, lowercase, a digit, and a symbol.");
-      }
-      if (pw !== confirmPw) errors.push("Passwords do not match.");
+      var errors = validateStrongPassword(pw, confirmPw);
 
       if (errors.length > 0) {
         showAlert("auth-alert-box", errors.join(" "), "error");

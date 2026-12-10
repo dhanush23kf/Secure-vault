@@ -296,8 +296,9 @@ class AuthService:
         email: str,
         otp_code: str,
         ip_address: str = "unknown",
-    ) -> tuple[dict[str, Any], str, dict[str, Any]]:
-        """Verify 6-digit OTP, activate account, and issue authenticated session."""
+        issue_session: bool = True,
+    ) -> tuple[dict[str, Any], str | None, dict[str, Any] | None]:
+        """Verify 6-digit OTP, activate account, and optionally issue an authenticated session."""
         norm_email = normalize_email(email or "")
         if not norm_email:
             raise OtpError("Email address is required.", status_code=400)
@@ -342,6 +343,9 @@ class AuthService:
             rollback_fn=_rollback,
         )
 
+        if not issue_session:
+            return activated_user, None, None
+
         raw_token, session_doc = SessionService.create_session(
             user_id=str(activated_user["_id"]),
             remember_me=False,
@@ -382,7 +386,7 @@ class AuthService:
         username: str | None = None,
         password: str,
         ip_address: str,
-        portal: str = "personal",  # "personal" | "organisation" | "admin"
+        portal: str = "personal",  # "personal" | "organisation" | "admin" | "unified"
         remember_me: bool = False,
         previous_session_id: str | None = None,
     ) -> tuple[dict[str, Any], str, dict[str, Any]]:
@@ -401,9 +405,7 @@ class AuthService:
         db = get_db()
         user: dict[str, Any] | None = None
         if norm_ident:
-            if portal == "organisation":
-                user = db.users.find_one({"normalized_username": norm_ident})
-            elif portal == "admin":
+            if portal in {"admin", "organisation", "unified"}:
                 user = db.users.find_one(
                     {"$or": [{"normalized_email": norm_ident}, {"normalized_username": norm_ident}]}
                 )
@@ -437,7 +439,9 @@ class AuthService:
             raise AuthenticationError("Invalid credentials.")
 
         # Portal & role enforcement
-        if portal == "admin":
+        if portal == "unified":
+            pass
+        elif portal == "admin":
             if not is_admin_role(user):
                 record_failed_attempt(ip_key, max_attempts=max_attempts, window_seconds=window_seconds)
                 AuditService.record_event(

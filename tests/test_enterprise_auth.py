@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from app.extensions import get_db
-from app.models.organisations import new_organisation_doc
+from app.models.organisations import new_organisation_doc, new_team_doc
 from app.models.users import new_user_doc
 from app.security.passwords import hash_password
 from app.services.email_service import EmailService
@@ -44,7 +44,7 @@ def test_1_to_4_personal_registration_otp_activation_and_unverified_block(app):
         assert verif["otp_hash"] != otp_code
         assert otp_code not in str(verif)
 
-    # Case 3: OTP verification activates the account and creates authenticated session
+    # Case 3: OTP verification activates the account and returns user to login page
     csrf = extract_csrf_from_html(pending.client.get("/verify-email?email=" + pending.email).get_data(as_text=True))
     verify_resp = pending.client.post(
         "/api/auth/verify-otp",
@@ -53,6 +53,10 @@ def test_1_to_4_personal_registration_otp_activation_and_unverified_block(app):
     )
     assert verify_resp.status_code == 200
     assert verify_resp.get_json()["user"]["status"] == "active"
+    assert verify_resp.get_json()["requires_login"] is True
+    assert "/login?mode=signin&registered=1" in verify_resp.get_json()["redirect_to"]
+    assert pending.client.get("/dashboard").status_code == 302
+    assert pending.login(portal="personal").status_code == 200
     assert pending.client.get("/dashboard").status_code == 200
 
     # OTP cannot be reused after successful verification (checked with fresh client/CSRF)
@@ -464,14 +468,30 @@ def test_saas_company_admin_onboarding_isolates_orgs_and_blocks_duplicate_compan
     )
     assert hijack.status_code == 409
 
-    # Verify OTP -> activates organisation_admin and redirects to /admin
+    # Verify OTP -> activates organisation_admin and returns to login page to sign in
     v = client.post(
         "/api/auth/verify-otp",
         json={"email": "gamma.admin@example.com", "otp": otp},
         headers={"X-CSRF-Token": csrf},
     )
     assert v.status_code == 200
-    assert v.get_json()["redirect_to"] == "/admin"
+    assert v.get_json()["requires_login"] is True
+    assert "/login?mode=signin&registered=1" in v.get_json()["redirect_to"]
+    assert client.get("/admin").status_code == 302
+
+    # Admin signs back in on the unified Sign In form and reaches /admin
+    login_csrf = extract_csrf_from_html(client.get("/login?mode=signin").get_data(as_text=True))
+    adm_login = client.post(
+        "/login",
+        json={
+            "portal": "unified",
+            "identifier": "gamma.admin",
+            "password": TEST_PW,
+            "csrf_token": login_csrf,
+        },
+    )
+    assert adm_login.status_code == 200
+    assert adm_login.get_json()["redirect_to"] == "/admin"
     assert client.get("/admin").status_code == 200
 
     # Tenant organisation_admin cannot access platform super_admin endpoints
@@ -670,3 +690,58 @@ def test_org_admin_can_send_and_receive_explicitly_shared_documents_only(app):
     )
     assert adm_c.get(f"/api/documents/{shared_id}/view").status_code == 200
     assert adm_c.get(f"/api/documents/{shared_id}/download").status_code == 403
+
+
+def test_org_user_sees_company_team_and_admin_details_on_profile_and_dashboard(app):
+    with app.app_context():
+        db = get_db()
+        org = new_organisation_doc(organisation_name="Acme Vault", organisation_code="ACME-77")
+        db.organisations.insert_one(org)
+        team = new_team_doc(organisation_id=org["_id"], team_name="Security Ops")
+        db.teams.insert_one(team)
+        adm_doc = new_user_doc(
+            name="Dhanush Admin",
+            email="admin@acmevault.com",
+            username="dhanush.acme",
+            password_hash=hash_password(TEST_PW),
+            role="organisation_admin",
+            account_type="organisation_admin",
+            organisation_id=org["_id"],
+            email_verified=True,
+        )
+        mem_doc = new_user_doc(
+            name="Bharath User",
+            email="bharath@gmail.com",
+            username="bharath.sec",
+            password_hash=hash_password(TEST_PW),
+            role="organisation_user",
+            account_type="organisation_user",
+            organisation_id=org["_id"],
+            team_id=team["_id"],
+            created_by=adm_doc["_id"],
+            email_verified=True,
+        )
+        db.users.insert_many([adm_doc, mem_doc])
+
+    mem_c = app.test_client()
+    csrf = extract_csrf_from_html(mem_c.get("/login").get_data(as_text=True))
+    assert (
+        mem_c.post(
+            "/login",
+            json={"portal": "unified", "identifier": "bharath.sec", "password": TEST_PW, "csrf_token": csrf},
+        ).status_code
+        == 200
+    )
+
+    profile_html = mem_c.get("/profile").get_data(as_text=True)
+    assert "Acme Vault" in profile_html
+    assert "ACME-77" not in profile_html
+    assert "Security Ops" in profile_html
+    assert "Dhanush Admin" in profile_html
+    assert "admin@acmevault.com" in profile_html
+
+    dash_html = mem_c.get("/dashboard").get_data(as_text=True)
+    assert "Bharath User" in dash_html
+    assert "bharath@gmail.com" in dash_html
+    assert "Dhanush Admin" not in dash_html
+    assert "admin@acmevault.com" not in dash_html

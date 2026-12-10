@@ -121,7 +121,7 @@
 
       setStatus("Verified", "badge-success", data.message || "Email verified!", "success");
       setTimeout(function () {
-        window.location.href = data.redirect_to || "/dashboard";
+        window.location.href = data.redirect_to || "/login?registered=1";
       }, 600);
     } catch (err) {
       setStatus("Network Error", "badge-danger", err.message, "error");

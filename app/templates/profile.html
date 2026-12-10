@@ -3,38 +3,98 @@
 {% block title %}Profile — TrustVault{% endblock %}
 {% block page_heading %}Profile{% endblock %}
 {% block page_content %}
-<section class="panel" style="max-width:560px;">
-  <div class="panel-header">
-    <h2 class="panel-title">Account Details</h2>
-    <span class="badge badge-success">{{ user.status | upper }}</span>
-  </div>
-  <div class="panel-body">
-    <div id="profile-feedback" style="display:none;"></div>
-    <form id="profile-update-form">
-      <div class="form-group">
-        <label class="form-label" for="profile-name">Full Name</label>
-        <input class="form-control" id="profile-name" name="name" type="text" value="{{ user.name }}" required minlength="2" maxlength="100">
+<div class="grid-two">
+  <section class="panel panel-glass">
+    <div class="panel-header panel-header-clean">
+      <div class="panel-title-wrap">
+        <span class="panel-title-icon panel-title-icon-blue" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+        </span>
+        <h2 class="panel-title">Account Details</h2>
       </div>
-      {% if user.username %}
-      <div class="form-group">
-        <label class="form-label">Username</label>
-        <input class="form-control" type="text" value="{{ user.username }}" disabled>
+      <span class="badge badge-success">{{ user.status | upper }}</span>
+    </div>
+    <div class="panel-body">
+      <div id="profile-feedback" style="display:none;"></div>
+      <form id="profile-update-form">
+        <div class="form-group">
+          <label class="form-label" for="profile-name">Full Name</label>
+          <input class="form-control" id="profile-name" name="name" type="text" value="{{ user.name }}" required minlength="2" maxlength="100">
+        </div>
+        {% if user.username %}
+        <div class="form-group">
+          <label class="form-label">Username</label>
+          <input class="form-control" type="text" value="{{ user.username }}" disabled>
+        </div>
+        {% endif %}
+        <div class="form-group">
+          <label class="form-label">Email Address</label>
+          <input class="form-control" type="email" value="{{ user.email }}" disabled>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Role</label>
+          <input class="form-control" type="text" value="{{ user.account_type | replace('_', ' ') | title }}" disabled>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Member Since (UTC)</label>
+          <input class="form-control mono" type="text" value="{{ user.created_at }}" disabled>
+        </div>
+        <button type="submit" class="btn btn-primary" id="profile-save-btn">Save Changes</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel panel-glass panel-team">
+    <div class="panel-header panel-header-clean">
+      <div class="panel-title-wrap">
+        <span class="panel-title-icon panel-title-icon-mint" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/>
+          </svg>
+        </span>
+        <h2 class="panel-title">Company, Team &amp; Admin</h2>
+      </div>
+      {% if user.organisation_id %}
+        <span class="badge badge-info">Organisation</span>
+      {% else %}
+        <span class="badge badge-neutral">Personal</span>
+      {% endif %}
+    </div>
+    <div class="panel-body">
+      {% if user.organisation_id %}
+      <div class="profile-detail-list">
+        <div class="profile-detail-item">
+          <span class="profile-detail-label">Company / Organisation</span>
+          <span class="profile-detail-value">{{ user.organisation_name or '—' }}</span>
+        </div>
+        <div class="profile-detail-item">
+          <span class="profile-detail-label">Team</span>
+          <span class="profile-detail-value">{{ user.team_name or 'No team assigned' }}</span>
+        </div>
+        <div class="profile-detail-item">
+          <span class="profile-detail-label">Organisation Admin Name</span>
+          <span class="profile-detail-value">{{ org_admin.name if org_admin else 'Unavailable' }}</span>
+        </div>
+        <div class="profile-detail-item">
+          <span class="profile-detail-label">Organisation Admin Email</span>
+          <span class="profile-detail-value">
+            {% if org_admin and org_admin.email %}
+              <a href="mailto:{{ org_admin.email }}">{{ org_admin.email }}</a>
+            {% else %}
+              Unavailable
+            {% endif %}
+          </span>
+        </div>
+      </div>
+      {% else %}
+      <div class="empty-state-box" style="margin:0;">
+        <div class="empty-state-title">Personal Workspace</div>
+        <div class="empty-state-desc">This account is an individual vault and is not linked to a company, team, or organisation admin.</div>
       </div>
       {% endif %}
-      <div class="form-group">
-        <label class="form-label">Email Address</label>
-        <input class="form-control" type="email" value="{{ user.email }}" disabled>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Role</label>
-        <input class="form-control" type="text" value="{{ user.account_type | replace('_', ' ') }}" disabled>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Member Since (UTC)</label>
-        <input class="form-control mono" type="text" value="{{ user.created_at }}" disabled>
-      </div>
-      <button type="submit" class="btn btn-primary" id="profile-save-btn">Save Changes</button>
-    </form>
-  </div>
-</section>
+    </div>
+  </section>
+</div>
 {% endblock %}
