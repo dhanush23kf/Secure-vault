@@ -1,4 +1,23 @@
-propmt that i used to build this project initially
+
+
+I Build this website with "ROLE BASED LOGIN SYSTEM" 
+
+it contain of
+
+ 1) organisation admin login (accessed at right corner of login page by clicking "create organisation)
+
+first organisation admin enroll the company name and admin details and generate admin credintials and by using that credintials organisation admin redirect into admin panel
+
+here orgranisation admin can able to create login credintials to the employees who are working in thier organisation ...with that login credintials organisation employees will be login and within organisation documents sharing will be happening..
+
+2) personal login
+
+personal login will be created by individual persons/ non organisational persons...here to share the documents they need to create account and they login and they will upload the file and they will share the files by entering non organisational persons
+
+
+
+                propmt i used to build the project
+
 
 
 
