@@ -88,182 +88,6 @@
     }
   });
 
-  // Spotlight hover radial tracking
-  document.querySelectorAll(".spotlight-card").forEach(function (card) {
-    card.addEventListener("mousemove", function (e) {
-      var rect = card.getBoundingClientRect();
-      card.style.setProperty("--mx", (e.clientX - rect.left) + "px");
-      card.style.setProperty("--my", (e.clientY - rect.top) + "px");
-    });
-  });
-
-  // Quick Command Palette (Ctrl+K / Cmd+K)
-  var cmdBackdrop = document.getElementById("cmd-palette-backdrop");
-  var cmdTrigger = document.getElementById("cmd-palette-trigger");
-  var cmdInput = document.getElementById("cmd-palette-input");
-  var cmdList = document.getElementById("cmd-palette-list");
-  var cmdSelectedIdx = 0;
-
-  function buildCommandItems() {
-    var items = [];
-    document.querySelectorAll("#primary-sidebar-nav a.nav-link").forEach(function (link) {
-      var label = (link.textContent || "").trim();
-      var href = link.getAttribute("href");
-      if (label && href) {
-        items.push({
-          title: label,
-          sub: "Navigate",
-          action: function () {
-            window.location.href = href;
-          }
-        });
-      }
-    });
-    document.querySelectorAll(".vault-doc-card[data-doc-name]").forEach(function (card) {
-      var name = card.getAttribute("data-doc-name");
-      var docId = card.getAttribute("data-doc-id");
-      if (name && docId) {
-        items.push({
-          title: name,
-          sub: "Inspect document",
-          action: function () {
-            window.location.href = "/documents/" + encodeURIComponent(docId) + "/viewer";
-          }
-        });
-      }
-    });
-    var themeBtn = document.querySelector(".js-theme-toggle");
-    if (themeBtn) {
-      items.push({
-        title: "Toggle Dark / Light Theme",
-        sub: "Appearance",
-        action: function () {
-          themeBtn.click();
-        }
-      });
-    }
-    var verifyBtnEl = document.getElementById("verify-audit-btn");
-    if (verifyBtnEl) {
-      items.push({
-        title: "Run Cryptographic Audit Verification",
-        sub: "HMAC-SHA256",
-        action: function () {
-          verifyBtnEl.click();
-        }
-      });
-    }
-    var logoutForm = document.getElementById("sidebar-logout-form");
-    if (logoutForm) {
-      items.push({
-        title: "Sign Out & Revoke Session",
-        sub: "Security",
-        action: function () {
-          logoutForm.submit();
-        }
-      });
-    }
-    return items;
-  }
-
-  function renderCommandList(filterText) {
-    if (!cmdList) return;
-    var q = (filterText || "").trim().toLowerCase();
-    var all = buildCommandItems().filter(function (item) {
-      return !q || item.title.toLowerCase().indexOf(q) !== -1 || item.sub.toLowerCase().indexOf(q) !== -1;
-    });
-    cmdSelectedIdx = 0;
-    cmdList.textContent = "";
-    if (all.length === 0) {
-      var empty = document.createElement("div");
-      empty.style.padding = "1rem";
-      empty.style.textAlign = "center";
-      empty.style.fontSize = "0.85rem";
-      empty.style.color = "var(--text-muted)";
-      empty.textContent = "No matching commands or documents.";
-      cmdList.appendChild(empty);
-      return;
-    }
-    all.slice(0, 12).forEach(function (item, idx) {
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "cmd-item" + (idx === 0 ? " selected" : "");
-      var left = document.createElement("span");
-      left.textContent = item.title;
-      var right = document.createElement("span");
-      right.className = "cmd-item-sub";
-      right.textContent = item.sub;
-      btn.appendChild(left);
-      btn.appendChild(right);
-      btn.addEventListener("click", function () {
-        closeCmdPalette();
-        item.action();
-      });
-      btn._cmdAction = item.action;
-      cmdList.appendChild(btn);
-    });
-  }
-
-  function openCmdPalette() {
-    if (!cmdBackdrop) return;
-    cmdBackdrop.classList.add("open");
-    if (cmdInput) {
-      cmdInput.value = "";
-      renderCommandList("");
-      setTimeout(function () { cmdInput.focus(); }, 20);
-    }
-  }
-
-  function closeCmdPalette() {
-    if (!cmdBackdrop) return;
-    cmdBackdrop.classList.remove("open");
-  }
-
-  if (cmdTrigger) cmdTrigger.addEventListener("click", openCmdPalette);
-  if (cmdBackdrop) {
-    cmdBackdrop.addEventListener("click", function (e) {
-      if (e.target === cmdBackdrop) closeCmdPalette();
-    });
-  }
-  if (cmdInput) {
-    cmdInput.addEventListener("input", function () {
-      renderCommandList(cmdInput.value);
-    });
-    cmdInput.addEventListener("keydown", function (e) {
-      var rows = cmdList ? cmdList.querySelectorAll(".cmd-item") : [];
-      if (!rows.length) return;
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        rows[cmdSelectedIdx].classList.remove("selected");
-        cmdSelectedIdx = (cmdSelectedIdx + 1) % rows.length;
-        rows[cmdSelectedIdx].classList.add("selected");
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        rows[cmdSelectedIdx].classList.remove("selected");
-        cmdSelectedIdx = (cmdSelectedIdx - 1 + rows.length) % rows.length;
-        rows[cmdSelectedIdx].classList.add("selected");
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        var chosen = rows[cmdSelectedIdx];
-        if (chosen && chosen._cmdAction) {
-          closeCmdPalette();
-          chosen._cmdAction();
-        }
-      }
-    });
-  }
-  document.addEventListener("keydown", function (e) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      if (cmdBackdrop && cmdBackdrop.classList.contains("open")) {
-        closeCmdPalette();
-      } else {
-        openCmdPalette();
-      }
-    } else if (e.key === "Escape") {
-      closeCmdPalette();
-    }
-  });
-
   // Profile update form
   var profileForm = document.getElementById("profile-update-form");
   if (profileForm) {
@@ -310,27 +134,14 @@
   if (auditSearch) auditSearch.addEventListener("input", filterAuditRows);
   if (auditOutcome) auditOutcome.addEventListener("change", filterAuditRows);
 
-  // Admin verify chain button + visual block sweep animation
+  // Admin verify chain button
   var verifyBtn = document.getElementById("verify-audit-btn");
   if (verifyBtn) {
     verifyBtn.addEventListener("click", async function () {
       var resultBox = document.getElementById("admin-verify-result");
-      var blocks = Array.prototype.slice.call(document.querySelectorAll(".chain-block"));
       verifyBtn.disabled = true;
-      blocks.forEach(function (b) {
-        b.classList.remove("is-verified", "is-verifying");
-      });
       try {
         var report = await window.TrustVault.apiFetch("/api/admin/audit/verify");
-        blocks.forEach(function (b, idx) {
-          setTimeout(function () {
-            b.classList.add("is-verifying");
-            setTimeout(function () {
-              b.classList.remove("is-verifying");
-              b.classList.add("is-verified");
-            }, 180);
-          }, idx * 80);
-        });
         resultBox.textContent = "VERIFIED (" + report.total_events + " events, head #" + report.head_sequence + ", hash " + report.head_hash + ")";
         window.TrustVault.showToast("Audit chain verified intact.", "success");
       } catch (err) {

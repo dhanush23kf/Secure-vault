@@ -9,22 +9,16 @@
       <h2 class="panel-title">{{ filename }}</h2>
       <div style="font-size:0.84rem;color:var(--text-secondary);margin-top:0.2rem;overflow-wrap:anywhere;">
         Owner: <strong>{{ owner.name if owner else 'Unknown' }}</strong> ({{ owner.email if owner else '' }})
-        &middot; Format: {{ extension | upper }} &middot; <span class="tnum">{{ (size / 1024) | round(1) }} KB</span>
+        &middot; Format: {{ extension | upper }} &middot; Size: {{ (size / 1024) | round(1) }} KB
       </div>
     </div>
-    <div class="action-row" style="align-items:center;">
-      <div class="view-toggle-group" role="group" aria-label="Preview zoom controls">
-        <button type="button" class="view-toggle-btn active js-viewer-zoom" data-zoom="fit">Fit</button>
-        <button type="button" class="view-toggle-btn js-viewer-zoom" data-zoom="100">100%</button>
-        <button type="button" class="view-toggle-btn js-viewer-zoom" data-zoom="125">125%</button>
-      </div>
-
+    <div class="action-row">
       {% if permission == 'owner' %}
-        <span class="badge badge-info">Owner Full Access</span>
+        <span class="badge badge-info">Owner</span>
       {% elif permission == 'download' %}
         <span class="badge badge-success">Download Permitted</span>
       {% else %}
-        <span class="badge badge-warning">Safe Preview Only</span>
+        <span class="badge badge-warning">View Only (Safe Preview)</span>
       {% endif %}
 
       {% if permission in ['owner', 'download'] %}
@@ -35,12 +29,7 @@
   </div>
   <div class="panel-body">
     <div id="viewer-container" class="viewer-stage" data-document-id="{{ document_id }}">
-      <div class="viewer-shimmer" aria-label="Loading authorized preview">
-        <div class="shimmer-line" style="width:45%;"></div>
-        <div class="shimmer-line" style="width:92%;"></div>
-        <div class="shimmer-line" style="width:86%;"></div>
-        <div class="shimmer-line" style="width:74%;"></div>
-      </div>
+      <p style="color:#cbd5e1;">Loading authorized safe preview...</p>
     </div>
   </div>
 </div>

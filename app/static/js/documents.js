@@ -6,24 +6,7 @@
   var uploadBtn = document.getElementById("upload-submit-btn");
   var uploadFeedback = document.getElementById("upload-feedback");
 
-  var filePill = document.getElementById("selected-file-pill");
-
-  function showSelectedFile(files) {
-    if (!filePill) return;
-    if (files && files.length > 0) {
-      var f = files[0];
-      var kb = Math.max(1, Math.round(f.size / 1024));
-      filePill.textContent = f.name + " (" + kb + " KB)";
-      filePill.style.display = "inline-flex";
-    } else {
-      filePill.style.display = "none";
-    }
-  }
-
   if (uploadForm && fileInput) {
-    fileInput.addEventListener("change", function () {
-      showSelectedFile(fileInput.files);
-    });
     uploadForm.addEventListener("dragover", function (e) {
       e.preventDefault();
       uploadForm.classList.add("dragover");
@@ -36,7 +19,6 @@
       uploadForm.classList.remove("dragover");
       if (e.dataTransfer && e.dataTransfer.files.length > 0) {
         fileInput.files = e.dataTransfer.files;
-        showSelectedFile(e.dataTransfer.files);
       }
     });
 
@@ -74,39 +56,7 @@
     });
   }
 
-  // Vault Cards <-> Matrix Table toggle & live search
-  var btnViewCards = document.getElementById("view-mode-cards");
-  var btnViewTable = document.getElementById("view-mode-table");
-  var docsGrid = document.getElementById("my-documents-grid");
-  var docsTableWrap = document.getElementById("my-documents-table-wrap");
-  var ownedSearch = document.getElementById("owned-doc-search");
-
-  if (btnViewCards && btnViewTable && docsGrid && docsTableWrap) {
-    btnViewCards.addEventListener("click", function () {
-      btnViewCards.classList.add("active");
-      btnViewTable.classList.remove("active");
-      docsGrid.style.display = "";
-      docsTableWrap.style.display = "none";
-    });
-    btnViewTable.addEventListener("click", function () {
-      btnViewTable.classList.add("active");
-      btnViewCards.classList.remove("active");
-      docsGrid.style.display = "none";
-      docsTableWrap.style.display = "";
-    });
-  }
-
-  if (ownedSearch) {
-    ownedSearch.addEventListener("input", function () {
-      var q = ownedSearch.value.trim().toLowerCase();
-      document.querySelectorAll("[data-doc-card], tr[data-doc-row]").forEach(function (el) {
-        var name = (el.getAttribute("data-doc-name") || "").toLowerCase();
-        el.style.display = !q || name.indexOf(q) !== -1 ? "" : "none";
-      });
-    });
-  }
-
-  // Delete document actions (sync both card and table views)
+  // Delete document actions
   document.querySelectorAll(".js-delete-doc").forEach(function (btn) {
     btn.addEventListener("click", async function () {
       var docId = btn.getAttribute("data-doc-id");
@@ -119,9 +69,8 @@
         await window.TrustVault.apiFetch("/api/documents/" + encodeURIComponent(docId), {
           method: "DELETE"
         });
-        document.querySelectorAll('tr[data-doc-row="' + docId + '"], [data-doc-card="' + docId + '"]').forEach(function (el) {
-          if (el.parentNode) el.parentNode.removeChild(el);
-        });
+        var row = document.querySelector('tr[data-doc-row="' + docId + '"]');
+        if (row && row.parentNode) row.parentNode.removeChild(row);
         window.TrustVault.showToast("Document deleted securely.", "success");
       } catch (err) {
         window.TrustVault.showToast(err.message, "error");
@@ -130,22 +79,8 @@
     });
   });
 
-  // Viewer Zoom Controls
-  var viewerContainer = document.getElementById("viewer-container");
-  document.querySelectorAll(".js-viewer-zoom").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      if (!viewerContainer) return;
-      var z = btn.getAttribute("data-zoom");
-      document.querySelectorAll(".js-viewer-zoom").forEach(function (b) { b.classList.remove("active"); });
-      btn.classList.add("active");
-      viewerContainer.classList.remove("zoom-100", "zoom-125");
-      if (z === "100" || z === "125") {
-        viewerContainer.classList.add("zoom-" + z);
-      }
-    });
-  });
-
   // Safe Document Viewer Loader
+  var viewerContainer = document.getElementById("viewer-container");
   if (viewerContainer) {
     var docId = viewerContainer.getAttribute("data-document-id");
     (async function loadPreview() {

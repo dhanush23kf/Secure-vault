@@ -18,107 +18,43 @@
     <nav class="sidebar-nav" id="primary-sidebar-nav">
       {% if is_platform_super %}
         <div class="sidebar-section-label">Platform Telemetry</div>
-        <a class="nav-link {% if active_nav == 'admin' %}active{% endif %}" data-admin-section="overview" href="{{ url_for('admin_bp.admin_dashboard_page') }}#overview">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-          <span>Overview</span>
-        </a>
-        <a class="nav-link" data-admin-section="organisation" href="{{ url_for('admin_bp.admin_dashboard_page') }}#organisation">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
-          <span>Organisations</span>
-        </a>
-        <a class="nav-link" data-admin-section="members" href="{{ url_for('admin_bp.admin_dashboard_page') }}#members">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-          <span>Users</span>
-        </a>
-        <a class="nav-link" data-admin-section="teams" href="{{ url_for('admin_bp.admin_dashboard_page') }}#teams">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4"/></svg>
-          <span>Teams</span>
-        </a>
+        <a class="nav-link {% if active_nav == 'admin' %}active{% endif %}" data-admin-section="overview" href="{{ url_for('admin_bp.admin_dashboard_page') }}#overview">Overview</a>
+        <a class="nav-link" data-admin-section="organisation" href="{{ url_for('admin_bp.admin_dashboard_page') }}#organisation">Organisations</a>
+        <a class="nav-link" data-admin-section="members" href="{{ url_for('admin_bp.admin_dashboard_page') }}#members">Users</a>
+        <a class="nav-link" data-admin-section="teams" href="{{ url_for('admin_bp.admin_dashboard_page') }}#teams">Teams</a>
 
         <div class="sidebar-section-label">Audit &amp; Account</div>
-        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/></svg>
-          <span>Audit Logs</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
-          <span>Profile</span>
-        </a>
+        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">Audit Logs</a>
+        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">Profile</a>
       {% elif is_admin %}
         <div class="sidebar-section-label">Administration</div>
-        <a class="nav-link {% if active_nav == 'admin' %}active{% endif %}" data-admin-section="overview" href="{{ url_for('admin_bp.admin_dashboard_page') }}#overview">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-          <span>Overview</span>
-        </a>
-        <a class="nav-link" data-admin-section="organisation" href="{{ url_for('admin_bp.admin_dashboard_page') }}#organisation">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l8-4v18"/><path d="M19 21V11l-6-4"/></svg>
-          <span>Organisation</span>
-        </a>
-        <a class="nav-link" data-admin-section="members" href="{{ url_for('admin_bp.admin_dashboard_page') }}#members">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
-          <span>Members</span>
-        </a>
-        <a class="nav-link" data-admin-section="teams" href="{{ url_for('admin_bp.admin_dashboard_page') }}#teams">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
-          <span>Teams</span>
-        </a>
-        <a class="nav-link" data-admin-section="create-user" href="{{ url_for('admin_bp.admin_dashboard_page') }}#create-user">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
-          <span>Create User</span>
-        </a>
+        <a class="nav-link {% if active_nav == 'admin' %}active{% endif %}" data-admin-section="overview" href="{{ url_for('admin_bp.admin_dashboard_page') }}#overview">Overview</a>
+        <a class="nav-link" data-admin-section="organisation" href="{{ url_for('admin_bp.admin_dashboard_page') }}#organisation">Organisation</a>
+        <a class="nav-link" data-admin-section="members" href="{{ url_for('admin_bp.admin_dashboard_page') }}#members">Members</a>
+        <a class="nav-link" data-admin-section="teams" href="{{ url_for('admin_bp.admin_dashboard_page') }}#teams">Teams</a>
+        <a class="nav-link" data-admin-section="create-user" href="{{ url_for('admin_bp.admin_dashboard_page') }}#create-user">Create User</a>
 
         <div class="sidebar-section-label">Documents &amp; Security</div>
-        <a class="nav-link {% if active_nav == 'documents' %}active{% endif %}" href="{{ url_for('dashboard_bp.my_documents_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          <span>My Documents</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'shared' %}active{% endif %}" href="{{ url_for('dashboard_bp.shared_documents_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          <span>Shared With Me</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/></svg>
-          <span>Audit Logs</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
-          <span>Profile</span>
-        </a>
+        <a class="nav-link {% if active_nav == 'documents' %}active{% endif %}" href="{{ url_for('dashboard_bp.my_documents_page') }}">My Documents</a>
+        <a class="nav-link {% if active_nav == 'shared' %}active{% endif %}" href="{{ url_for('dashboard_bp.shared_documents_page') }}">Shared With Me</a>
+        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">Audit Logs</a>
+        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">Profile</a>
       {% else %}
         <div class="sidebar-section-label">Workspace</div>
-        <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard_bp.dashboard_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-          <span>Dashboard</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'documents' %}active{% endif %}" href="{{ url_for('dashboard_bp.my_documents_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          <span>My Documents</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'shared' %}active{% endif %}" href="{{ url_for('dashboard_bp.shared_documents_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
-          <span>Shared With Me</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L4 5v6c0 5.55 3.84 10.74 8 12 4.16-1.26 8-6.45 8-12V5l-8-3z"/></svg>
-          <span>Activity Logs</span>
-        </a>
-        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
-          <span>Profile</span>
-        </a>
+        <a class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard_bp.dashboard_page') }}">Dashboard</a>
+        <a class="nav-link {% if active_nav == 'documents' %}active{% endif %}" href="{{ url_for('dashboard_bp.my_documents_page') }}">My Documents</a>
+        <a class="nav-link {% if active_nav == 'shared' %}active{% endif %}" href="{{ url_for('dashboard_bp.shared_documents_page') }}">Shared With Me</a>
+        <a class="nav-link {% if active_nav == 'audit' %}active{% endif %}" href="{{ url_for('audit_bp.audit_page') }}">Activity Logs</a>
+        <a class="nav-link {% if active_nav == 'profile' %}active{% endif %}" href="{{ url_for('dashboard_bp.profile_page') }}">Profile</a>
       {% endif %}
     </nav>
 
     <div class="sidebar-footer">
-      <div style="display:flex;align-items:center;gap:0.45rem;font-size:0.72rem;color:#94a3b8;margin-bottom:0.55rem;">
-        <span class="live-dot" aria-hidden="true"></span>
-        <span>Verified Session</span>
-      </div>
       <div class="user-pill">
         <div class="user-pill-name">{{ user.name }}</div>
         <div class="user-pill-email">{{ user.username or user.email }}</div>
       </div>
-      <form id="sidebar-logout-form" method="post" action="{{ url_for('auth_bp.logout_submit') }}">
+      <form method="post" action="{{ url_for('auth_bp.logout_submit') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn btn-secondary btn-sm" style="width:100%;">Sign Out</button>
       </form>
@@ -133,11 +69,6 @@
         <h1 class="topbar-title" id="main-topbar-title">{% block page_heading %}Dashboard{% endblock %}</h1>
       </div>
       <div class="topbar-actions">
-        <button type="button" id="cmd-palette-trigger" class="cmd-trigger-btn" aria-label="Open quick command palette">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <span class="cmd-trigger-label">Quick Command</span>
-          <span class="kbd-chip">Ctrl+K</span>
-        </button>
         <button type="button" class="theme-toggle-btn js-theme-toggle" aria-label="Toggle theme">Dark Mode</button>
         <span class="badge badge-info topbar-badge-desktop">{{ user.account_type | replace('_', ' ') | upper }}</span>
       </div>
@@ -146,18 +77,6 @@
     <main class="page-content">
       {% block page_content %}{% endblock %}
     </main>
-  </div>
-</div>
-
-<!-- Quick Command Palette Modal (Ctrl+K) -->
-<div id="cmd-palette-backdrop" class="cmd-backdrop" role="dialog" aria-modal="true" aria-label="Quick command palette">
-  <div class="cmd-dialog">
-    <div class="cmd-input-wrap">
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-muted);flex-shrink:0;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="cmd-palette-input" class="cmd-input" type="text" placeholder="Type a command, page, or document name..." autocomplete="off">
-      <span class="kbd-chip">ESC</span>
-    </div>
-    <div id="cmd-palette-list" class="cmd-list"></div>
   </div>
 </div>
 {% endblock %}

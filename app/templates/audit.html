@@ -4,15 +4,12 @@
 {% block page_heading %}Audit Logs{% endblock %}
 {% block page_content %}
 {% if verification is not none %}
-<section class="panel spotlight-card">
+<section class="panel">
   <div class="panel-header">
-    <div style="display:flex;align-items:center;gap:0.55rem;">
-      <span class="live-dot" aria-hidden="true"></span>
-      <h2 class="panel-title">Cryptographic Audit Chain Integrity</h2>
-    </div>
+    <h2 class="panel-title">Cryptographic Audit Chain Integrity</h2>
     <div class="action-row">
       {% if verification.valid %}
-        <span class="badge badge-success tnum">CHAIN VERIFIED ({{ verification.total_events }} events)</span>
+        <span class="badge badge-success">CHAIN VERIFIED ({{ verification.total_events }} events)</span>
       {% else %}
         <span class="badge badge-danger">INTEGRITY VIOLATION DETECTED</span>
       {% endif %}
@@ -21,26 +18,9 @@
   </div>
   <div class="panel-body">
     <p id="admin-verify-result" style="margin:0;font-size:0.88rem;color:var(--text-secondary);">
-      Head sequence: <strong class="mono">#{{ verification.head_sequence }}</strong> &middot;
+      Head sequence: <strong class="mono">{{ verification.head_sequence }}</strong> &middot;
       Head HMAC-SHA256: <span class="mono">{{ verification.head_hash }}</span>
     </p>
-    {% if events %}
-    <div class="chain-strip" aria-label="Recent linked audit chain blocks">
-      {% for ev in (events[:8] | reverse) %}
-        <div class="chain-block">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;">
-            <span class="mono" style="font-weight:700;">#{{ ev.sequence }}</span>
-            <span class="badge {% if ev.outcome == 'success' %}badge-success{% else %}badge-danger{% endif %}">{{ ev.outcome }}</span>
-          </div>
-          <div style="font-size:0.8rem;font-weight:600;margin-top:0.25rem;">{{ ev.action }}</div>
-          <div class="mono" style="font-size:0.7rem;color:var(--text-muted);margin-top:0.2rem;">{{ (ev.event_hash or '')[:14] }}...</div>
-        </div>
-        {% if not loop.last %}
-          <span class="chain-arrow" aria-hidden="true">&rarr;</span>
-        {% endif %}
-      {% endfor %}
-    </div>
-    {% endif %}
   </div>
 </section>
 {% endif %}
@@ -74,7 +54,7 @@
       <tbody>
         {% for ev in events %}
         <tr data-audit-row="1" data-outcome="{{ ev.outcome }}">
-          <td class="mono tnum">#{{ ev.sequence }}</td>
+          <td class="mono">#{{ ev.sequence }}</td>
           <td class="mono">{{ ev.timestamp }}</td>
           <td>
             {% if ev.actor_snapshot %}
