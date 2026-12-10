@@ -263,3 +263,14 @@ def test_streaming_recheck_enforces_email_verified_and_active_org_membership(app
         db.organisations.update_one({"_id": org["_id"]}, {"$set": {"status": "inactive"}})
         assert PermissionService.is_download_still_authorized(doc["_id"], user["_id"]) is False
 
+
+def test_untrusted_host_returns_clean_400_not_500(app):
+    app.config["TESTING"] = False
+    try:
+        client = app.test_client()
+        resp = client.get("/health", headers={"Host": "evil-untrusted-host.example"})
+        assert resp.status_code == 400
+    finally:
+        app.config["TESTING"] = True
+
+

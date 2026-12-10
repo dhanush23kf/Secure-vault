@@ -8,6 +8,7 @@ from typing import Any
 from flask import Flask, jsonify, render_template, request
 from pymongo.errors import ConnectionFailure
 from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app.config import get_config
 from app.database import init_db
@@ -39,13 +40,21 @@ def _configure_logging(app: Flask) -> None:
     )
 
 
+def _safe_error_render(template_name: str, msg: str, status_code: int):
+    """Render error template, falling back cleanly if request host binding failed before routing."""
+    try:
+        return render_template(template_name, error_message=msg), status_code
+    except Exception:
+        return msg, status_code, {"Content-Type": "text/plain; charset=utf-8"}
+
+
 def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(400)
     def handle_400(err: Any):
         msg = getattr(err, "description", "Bad request.")
         if _wants_json():
             return jsonify({"error": msg}), 400
-        return render_template("errors/400.html", error_message=msg), 400
+        return _safe_error_render("errors/400.html", msg, 400)
 
     @app.errorhandler(403)
     def handle_403(err: Any):
@@ -90,7 +99,7 @@ def _register_error_handlers(app: Flask) -> None:
         msg = "An internal server error occurred."
         if _wants_json():
             return jsonify({"error": msg}), 500
-        return render_template("errors/500.html", error_message=msg), 500
+        return _safe_error_render("errors/500.html", msg, 500)
 
 
 def create_app(config: dict[str, Any] | None = None) -> Flask:
@@ -100,6 +109,9 @@ def create_app(config: dict[str, Any] | None = None) -> Flask:
     cfg = get_config(config)
     cfg.validate()
     app.config.from_object(cfg)
+
+    if app.config.get("APP_ENV") == "production":
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
     _configure_logging(app)
     init_db(app)

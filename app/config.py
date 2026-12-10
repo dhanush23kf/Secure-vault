@@ -25,9 +25,13 @@ def _parse_int(value: str | None, default: int) -> int:
 
 
 def _parse_hosts(value: str | None) -> list[str]:
-    if not value:
-        return []
-    return [h.strip().lower() for h in value.split(",") if h.strip()]
+    hosts: list[str] = []
+    if value:
+        hosts = [h.strip().lower() for h in value.split(",") if h.strip()]
+    render_host = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip().lower()
+    if render_host and render_host not in hosts:
+        hosts.append(render_host)
+    return hosts
 
 
 class BaseConfig:
