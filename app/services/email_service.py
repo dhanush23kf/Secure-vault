@@ -98,8 +98,13 @@ class EmailService:
                     trust_env=False,
                 )
                 if 200 <= resp.status_code < 300:
-                    return True
-                logger.error("Email webhook delivery failed (%s): %s", resp.status_code, resp.text[:300])
+                    body_lower = (resp.text or "").strip().lower()
+                    if body_lower in {"unauthorized", "forbidden", "invalid secret", "error"} or body_lower.startswith("error:"):
+                        logger.error("Email webhook rejected request (%s): %s", resp.status_code, resp.text[:300])
+                    else:
+                        return True
+                else:
+                    logger.error("Email webhook delivery failed (%s): %s", resp.status_code, resp.text[:300])
             except Exception as exc:
                 logger.error("Email webhook request failed for %s: %s", to_email, exc)
             raise EmailDeliveryError("Unable to deliver verification email via email webhook.")

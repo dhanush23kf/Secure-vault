@@ -303,10 +303,30 @@ def test_https_email_api_transports_work_without_smtp(app, monkeypatch):
         assert len(sent) == 1
         assert sent[0][0] == "https://api.brevo.com/v3/smtp/email"
         assert sent[0][1]["json"]["to"] == [{"email": "user@example.com"}]
+
+        # Webhook rejecting secret with HTTP 200 "Unauthorized" must fail loudly
+        app.config["BREVO_API_KEY"] = ""
+        app.config["EMAIL_WEBHOOK_URL"] = "https://script.google.com/macros/s/dummy/exec"
+
+        def _fake_unauth_post(url, **kwargs):
+            r = DummyResp(200)
+            r.text = "Unauthorized"
+            return r
+
+        monkeypatch.setattr(httpx, "post", _fake_unauth_post)
+        with app.app_context():
+            with pytest.raises(EmailDeliveryError):
+                EmailService.send_otp_email(
+                    to_email="user@example.com",
+                    name="User",
+                    otp_code="654321",
+                    purpose="email_verification",
+                )
     finally:
         app.config["TESTING"] = True
         app.config["APP_ENV"] = "testing"
         app.config["BREVO_API_KEY"] = ""
+        app.config["EMAIL_WEBHOOK_URL"] = ""
 
 
 
