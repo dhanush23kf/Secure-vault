@@ -1,47 +1,90 @@
-# AI Development & Security Review Record (`PROMPTS.md`)
+propmt that i used to build this project initially
 
-This document records actual design decisions, bugs discovered during development and testing, security checks applied, and test verifications executed while building TrustVault.
 
----
 
-### Entry 1 — BSON Millisecond Precision vs. Audit HMAC-SHA256 Verification
-- **Date**: 2026-12-09
-- **Context / Task**: Designing canonical JSON serialization for `audit_events` HMAC-SHA256 hashing (`app/models/audit.py`).
-- **Issue Identified**: Python `datetime.now(timezone.utc)` includes microsecond precision, whereas MongoDB BSON Date storage truncates timestamps to millisecond precision. Hashing raw microseconds in memory and then re-computing the HMAC after reading the document back from MongoDB would cause false-positive `tampered_event` failures.
-- **Correction Applied**: Truncated `timestamp` to millisecond precision (`microsecond=(now.microsecond // 1000) * 1000`) before computing `event_hash` and formatted canonical UTC strings to millisecond ISO-8601 (`YYYY-MM-DDTHH:MM:SS.mmmZ`) in `app/models/audit.py`.
-- **Verifying Test**: `tests/test_audit.py::test_g5_complete_audit_events_for_all_security_actions` and `tests/test_audit.py::test_g5_tamper_detection_detects_modification_deletion_and_head_changes`.
-- **Takeaway**: Cryptographic signatures stored alongside database-typed timestamps must normalize precision to match database storage semantics before signing.
+Build **TrustVault**, a production-ready, security-first document-sharing application using HTML, CSS, Vanilla JavaScript, Python, Flask, and MongoDB. Security must be the highest priority. Create a professional, responsive, modern interface with a fully functional backend.
 
-### Entry 2 — Strict CSP Without Inline Scripts vs. Interactive UI
-- **Date**: 2026-12-09
-- **Context / Task**: Configuring `Content-Security-Policy` in `app/middleware.py` alongside interactive upload, sharing, and safe document preview screens.
-- **Issue Identified**: Using `onclick="..."` attributes or inline `<script>` blocks would require `'unsafe-inline'` in `script-src`, weakening XSS defense. Similarly, rendering extracted `.txt`/`.docx`/`.xlsx`/`.pptx` previews via `innerHTML` risks DOM XSS.
-- **Correction Applied**: Set strict `script-src 'self'` in `app/middleware.py`, bound all DOM events in external scripts (`app/static/js/*.js`) via `data-*` attributes, and rendered all document preview text/tables strictly via `document.createElement` + `textContent` in `app/static/js/documents.js`.
-- **Verifying Test**: `tests/test_security.py::test_security_headers_and_no_store_cache_control` and `tests/test_security.py::test_xss_payload_in_txt_preview_does_not_execute_and_escapes_cleanly`.
-- **Takeaway**: Zero inline JS and `textContent`-only DOM construction eliminate whole classes of XSS without sacrificing interactivity.
+**TECH STACK**
+- Frontend: HTML5, CSS3, Vanilla JavaScript.
+- Backend: Python Flask with modular architecture.
+- Database: MongoDB with proper indexes.
+- Authentication: Secure Flask sessions and Argon2id password hashing.
+- Storage: Private file storage with no public file URLs.
 
-### Entry 3 — PyMuPDF (`fitz` -> `pymupdf`) & `mongomock` GridFS Integration
-- **Date**: 2026-12-09
-- **Context / Task**: Running the initial 24-test Pytest suite against `app/database.py` and `app/services/storage_service.py`.
-- **Issues Identified**:
-  1. `gridfs.GridFS(db)` raised `TypeError: database must be an instance of Database, not <class 'mongomock.database.Database'>` when running in non-replica-set fallback test mode.
-  2. `import fitz` raised a `FutureWarning` recommending `import pymupdf`.
-- **Correction Applied**: Enabled `mongomock.gridfs.enable_gridfs_integration()` exclusively when `db_manager.is_mock` is true in `app/database.py`, and migrated `fitz` imports to `pymupdf` in `app/services/storage_service.py` and `tests/conftest.py`.
-- **Verifying Test**: All 28 tests in `pytest -v` (`tests/test_upload.py`, `tests/test_authorisation.py`, `tests/test_revocation.py`, etc.).
-- **Takeaway**: Keep test-mock compatibility isolated in the DB initializer without altering production `pymongo`/`gridfs` behavior.
+**CORE FEATURES**
+1. User registration, login, logout, and secure session management.
+2. Upload documents with private-by-default access.
+3. Share documents with registered users using VIEW or DOWNLOAD permissions.
+4. VIEW users can preview but cannot download.
+5. DOWNLOAD users can preview and download.
+6. Owners can grant, modify, and revoke permissions.
+7. Revocation must immediately block all previous access routes.
+8. Dashboard showing owned documents and received shares.
+9. Document management, deletion, and audit history.
+10. Admin role with explicitly verified privileges.
 
-### Entry 4 — Session Rotation CSRF Handling for Already-Authenticated Users
-- **Date**: 2026-12-09
-- **Context / Task**: Testing session rotation on re-login in `tests/test_auth.py::test_opaque_session_hash_expiration_rotation_and_logout`.
-- **Issue Identified**: `GET /login` redirects (`302`) authenticated users to `/dashboard`, so the test helper fetching `/login` without `follow_redirects=True` received the redirect stub instead of the HTML containing `<meta name="csrf-token">`.
-- **Correction Applied**: Updated `UserSessionHelper.refresh_csrf()` in `tests/conftest.py` to use `follow_redirects=True`, matching real browser behavior where the active session's CSRF token is used on re-login before rotation.
-- **Verifying Test**: `tests/test_auth.py::test_opaque_session_hash_expiration_rotation_and_logout`.
-- **Takeaway**: Session-bound CSRF tokens remain valid until the session rotates, and test clients must follow redirects when harvesting browser meta tokens.
+**CRITICAL SECURITY REQUIREMENTS**
+- Enforce authorization on the server for EVERY document request.
+- Verify authentication, ownership, and current permissions directly against MongoDB.
+- Prevent IDOR, privilege escalation, unauthorized API access, and document ID guessing.
+- Never rely on frontend checks or hidden buttons.
+- Never expose storage paths or public download URLs.
+- Recheck permissions on every preview and download request.
+- Old links, IDs, and tokens must stop working immediately after revocation.
+- Only owners or authorized admins can share, revoke, and delete documents.
+- Validate uploaded files, MIME types, extensions, filenames, and sizes.
+- Prevent SQL/NoSQL injection, XSS, CSRF, path traversal, malicious uploads, and brute-force attacks.
+- Use HTTP-only, Secure, SameSite cookies, CSRF protection, session expiration, and login rate limiting.
+- Store secrets in environment variables, never in source code.
 
-### Entry 5 — Safe OOXML Fallback Parsing When Optional Packages Are Absent
-- **Date**: 2026-12-09
-- **Context / Task**: Checking `.xlsx` and `.pptx` safe preview generation in `app/services/storage_service.py` when `openpyxl`/`python-pptx` were not yet installed in the local Python environment.
-- **Issue Identified**: Importing `openpyxl` or `pptx` unconditionally would raise `ModuleNotFoundError` in minimal environments.
-- **Correction Applied**: Added read-only ZIP + XML fallback extractors (`_extract_xlsx_xml_preview`, `_extract_pptx_xml_preview`) guarded by `_safe_xml_fromstring()` which explicitly rejects `<!DOCTYPE` and `<!ENTITY` declarations to prevent XXE.
-- **Verifying Test**: `tests/test_security.py::test_xlsx_and_pptx_uploads_and_previews`.
-- **Takeaway**: Defensive XML parsing provides safe, zero-macro Office document previews even without heavy third-party libraries.
+**AUDIT SYSTEM**
+Implement an append-only audit collection recording actor ID, action, document ID, timestamp, and previous-entry hash. Use SHA-256 hash chaining to detect tampering. Record successful uploads, shares, revocations, views, downloads, and logins exactly once. Never expose update or delete operations for audit records.
+
+**SECURITY TESTING**
+Write automated tests proving:
+G1: Unauthorized users cannot access documents.
+G2: Revocation immediately blocks previously authorized users.
+G3: VIEW permission cannot download.
+G4: Non-owners cannot share, revoke, or delete.
+G5: Audit entries cannot be modified or deleted.
+
+Test direct API requests, manipulated IDs, old links, expired sessions, and privilege escalation.
+
+**DELIVERABLES**
+Complete working application, responsive UI, Flask backend, MongoDB integration, database indexes, automated tests, README.md, THREATS.md, PROMPTS.md, and deployment configuration.
+
+Use real persistent storage and deploy to a public URL. Never fake functionality. Verify every security guarantee with automated tests before declaring the application complete.
+
+
+
+
+                       CHALLENGES WITH AI
+
+
+
+
+# Challenges Faced During TrustVault Development
+
+### 1. AI-Generated Code Issues
+AI-generated code sometimes contained errors, outdated methods, incorrect logic, and incomplete implementations. Some generated features did not integrate properly with the existing project. Manual debugging, code review, and repeated testing were necessary.
+
+### 2. Regular UI Design
+Maintaining a consistent and professional UI was challenging. Some AI-generated interfaces looked too generic or had inconsistent layouts, colors, spacing, and components. The design needed additional customization to achieve a clean, user-friendly appearance.
+
+### 3. Duplicate Database Issues
+Multiple database connections and repeated collection creation caused duplicate database and data-management issues. Maintaining a single, consistent database structure and preventing duplicate records required careful configuration.
+
+### 4. SMTP Configuration Problems
+Email verification and password-related email services faced SMTP authentication failures, configuration errors, connection problems, and delivery issues. Correct SMTP credentials, server settings, and environment variables were essential.
+
+### 5. Login and Authentication Problems
+Login pages experienced issues involving session management, password validation, incorrect credentials, authentication failures, and redirect handling. Additional testing was required to ensure secure and reliable authentication.
+
+### 6. Responsive Design Challenges
+Making the application flexible across mobile phones, tablets, laptops, and desktops was challenging. Different screen sizes caused layout, spacing, navigation, and component alignment problems. Responsive CSS and device testing helped address these issues.
+
+### 7. Database Management and Control
+Managing database changes was another major challenge. Incorrect configuration or unexpected database operations could affect existing records or create inconsistencies. Proper database controls, backups, validation, and migration strategies were necessary to maintain data integrity.
+
+### 8. Overall Learning
+These challenges highlighted the importance of not blindly trusting AI-generated code. Every feature requires manual verification, proper testing, security checks, and careful integration before deployment.
