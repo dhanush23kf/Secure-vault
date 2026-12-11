@@ -1,5 +1,7 @@
 
 
+
+
 I Build this website with "ROLE BASED LOGIN SYSTEM" 
 
 it contain of
@@ -107,3 +109,32 @@ Managing database changes was another major challenge. Incorrect configuration o
 
 ### 8. Overall Learning
 These challenges highlighted the importance of not blindly trusting AI-generated code. Every feature requires manual verification, proper testing, security checks, and careful integration before deployment.
+
+
+
+
+DATE :- 5/12/2026
+
+i Done desinging login page firstly but i stuck at login 
+page building becuase of how i can integrate role based login system and i desinged my UI in paper and i start propmting to AI
+
+DATE :- 6/12/2026
+
+I completed login page Building and i designed the UI 
+and funtinalities of admin dashborad like what admin can do like create username, and password for his employess and giveing credintials to the employes
+
+DATE:-  7/12/2026
+
+i go through with admin UI and all features and funtionalities and creating login credintials for users in orgainsation and start building UI For users ..
+
+DATE:- 8/12/2026
+
+most of my project is completed and i go throgh all the feautres and implementations every day in my local server
+
+DATE :- 9/ 12/2026
+
+I pushed my project into github and check for security issues
+
+DATE :- 10/12/2026
+
+I Put my project into render for server running so finallly my project is in live with good functionalities
