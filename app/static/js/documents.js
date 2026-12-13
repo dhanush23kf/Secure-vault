@@ -56,6 +56,83 @@
     });
   }
 
+  // Rename document modal & actions
+  var renameModal = document.getElementById("rename-doc-modal");
+  var renameForm = document.getElementById("rename-doc-form");
+  var renameDocIdInput = document.getElementById("rename-doc-id");
+  var renameFilenameInput = document.getElementById("rename-doc-input");
+  var renameExtBadge = document.getElementById("rename-doc-ext");
+  var renameFeedback = document.getElementById("rename-feedback");
+  var closeRenameBtn = document.getElementById("close-rename-modal");
+
+  document.querySelectorAll(".js-rename-doc").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (!renameModal || !renameDocIdInput || !renameFilenameInput) return;
+      var docId = btn.getAttribute("data-doc-id") || "";
+      var docName = btn.getAttribute("data-doc-name") || "";
+      var docExt = (btn.getAttribute("data-doc-ext") || "").toLowerCase();
+      var baseName = docName;
+      if (docExt && docName.toLowerCase().endsWith("." + docExt)) {
+        baseName = docName.slice(0, -(docExt.length + 1));
+      }
+      renameDocIdInput.value = docId;
+      renameFilenameInput.value = baseName;
+      if (renameExtBadge) {
+        renameExtBadge.textContent = docExt ? ("." + docExt) : "";
+        renameExtBadge.style.display = docExt ? "inline-flex" : "none";
+      }
+      if (renameFeedback) renameFeedback.style.display = "none";
+      renameModal.classList.add("open");
+      renameFilenameInput.focus();
+      renameFilenameInput.select();
+    });
+  });
+
+  if (closeRenameBtn && renameModal) {
+    closeRenameBtn.addEventListener("click", function () {
+      renameModal.classList.remove("open");
+    });
+  }
+
+  if (renameForm) {
+    renameForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var docId = renameDocIdInput.value;
+      var newName = renameFilenameInput.value.trim();
+      if (!docId || !newName) return;
+      var submitBtn = document.getElementById("rename-save-btn") || renameForm.querySelector('button[type="submit"]');
+      if (renameFeedback) renameFeedback.style.display = "none";
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        var res = await window.TrustVault.apiFetch("/api/documents/" + encodeURIComponent(docId), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: newName })
+        });
+        var updatedName = (res.document && res.document.filename) || newName;
+        var row = document.querySelector('tr[data-doc-row="' + docId + '"]');
+        if (row) {
+          var nameEl = row.querySelector(".js-doc-filename");
+          if (nameEl) nameEl.textContent = updatedName;
+          row.querySelectorAll("[data-doc-name]").forEach(function (el) {
+            el.setAttribute("data-doc-name", updatedName);
+          });
+        }
+        renameModal.classList.remove("open");
+        window.TrustVault.showToast("Document renamed.", "success");
+      } catch (err) {
+        if (renameFeedback) {
+          renameFeedback.className = "alert alert-error";
+          renameFeedback.textContent = err.message;
+          renameFeedback.style.display = "block";
+        }
+        window.TrustVault.showToast(err.message, "error");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
+
   // Delete document actions
   document.querySelectorAll(".js-delete-doc").forEach(function (btn) {
     btn.addEventListener("click", async function () {
@@ -95,6 +172,8 @@
             var img = document.createElement("img");
             img.className = "viewer-page-img";
             img.alt = "Page " + p;
+            img.decoding = "async";
+            if (p > 2) img.loading = "lazy";
             img.src = "/api/documents/" + encodeURIComponent(docId) + "/view/page/" + p;
             viewerContainer.appendChild(img);
           }

@@ -4,6 +4,13 @@
   var adminRoot = document.getElementById("admin-console-root");
   if (!adminRoot) return;
 
+  document.querySelectorAll("[data-bar-pct]").forEach(function (el) {
+    var pct = parseFloat(el.getAttribute("data-bar-pct") || "0");
+    if (!isNaN(pct)) {
+      el.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    }
+  });
+
   var nav = document.getElementById("primary-sidebar-nav");
   var navBtns = nav ? nav.querySelectorAll("[data-admin-section]") : [];
   var sections = document.querySelectorAll(".admin-section");
@@ -17,8 +24,12 @@
       sec.classList.toggle("active", sec.id === "section-" + name);
     });
     if (topTitle) {
-      var activeBtn = nav ? nav.querySelector('[data-admin-section="' + name + '"]') : null;
-      if (activeBtn) topTitle.textContent = "Administration — " + activeBtn.textContent;
+      if (name === "overview") {
+        topTitle.textContent = adminRoot.getAttribute("data-welcome-greeting") || "Welcome back!";
+      } else {
+        var activeBtn = nav ? nav.querySelector('[data-admin-section="' + name + '"]') : null;
+        if (activeBtn) topTitle.textContent = "Administration — " + activeBtn.textContent.trim();
+      }
     }
   }
 
@@ -30,6 +41,28 @@
       window.history.replaceState(null, "", "#" + target);
     });
   });
+
+  document.addEventListener("click", function (e) {
+    var jumpEl = e.target.closest("[data-admin-jump]");
+    if (!jumpEl) return;
+    e.preventDefault();
+    var target = jumpEl.getAttribute("data-admin-jump");
+    if (target) {
+      showSection(target);
+      window.history.replaceState(null, "", "#" + target);
+    }
+  });
+
+  var overviewMemberSearch = document.getElementById("overview-member-search");
+  if (overviewMemberSearch) {
+    overviewMemberSearch.addEventListener("input", function () {
+      var q = overviewMemberSearch.value.trim().toLowerCase();
+      document.querySelectorAll("tr[data-overview-member-row]").forEach(function (row) {
+        var text = (row.textContent || "").toLowerCase();
+        row.style.display = (!q || text.indexOf(q) !== -1) ? "" : "none";
+      });
+    });
+  }
 
   if (window.location.hash) {
     var h = window.location.hash.replace("#", "");

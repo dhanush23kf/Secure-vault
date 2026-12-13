@@ -104,6 +104,25 @@ def download_document(document_id: str):
     return resp
 
 
+@document_bp.patch("/api/documents/<document_id>")
+@login_required
+@csrf_protect
+def rename_document(document_id: str):
+    payload = request.get_json(silent=True) or {}
+    new_filename = payload.get("filename", "")
+    try:
+        updated = DocumentService.rename_document(
+            user=g.current_user,
+            document_id=document_id,
+            new_filename=new_filename,
+        )
+    except DocumentAccessError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+    except FileValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"message": "Document renamed successfully.", "document": updated})
+
+
 @document_bp.delete("/api/documents/<document_id>")
 @login_required
 @csrf_protect

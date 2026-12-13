@@ -134,6 +134,69 @@ def dashboard_page():
     )
     recent_activity = AuditService.list_user_activity(user_id, limit=10)
 
+    shared_history: list[dict[str, Any]] = []
+    if not user.get("organisation_id"):
+        raw_shares = list(
+            db.shares.find(
+                {"$or": [{"owner_id": user_id}, {"recipient_id": user_id}]},
+                {
+                    "document_id": 1,
+                    "owner_id": 1,
+                    "recipient_id": 1,
+                    "permission": 1,
+                    "revoked_at": 1,
+                    "created_at": 1,
+                    "updated_at": 1,
+                },
+            )
+            .sort("updated_at", -1)
+            .limit(20)
+        )
+        doc_ids = list({str(s["document_id"]) for s in raw_shares if s.get("document_id")})
+        party_ids = list(
+            {
+                str(uid)
+                for s in raw_shares
+                for uid in (s.get("owner_id"), s.get("recipient_id"))
+                if uid
+            }
+        )
+        doc_map = (
+            {
+                str(d["_id"]): d.get("filename", "Document")
+                for d in db.documents.find({"_id": {"$in": doc_ids}}, {"filename": 1})
+            }
+            if doc_ids
+            else {}
+        )
+        email_map = (
+            {
+                str(u["_id"]): u.get("email", "—")
+                for u in db.users.find({"_id": {"$in": party_ids}}, {"email": 1})
+            }
+            if party_ids
+            else {}
+        )
+        for sh in raw_shares:
+            ts = sh.get("updated_at") or sh.get("created_at")
+            if hasattr(ts, "strftime"):
+                date_str = ts.strftime("%Y-%m-%d")
+                time_str = ts.strftime("%H:%M UTC")
+            else:
+                ts_txt = str(ts or "")
+                date_str = ts_txt[:10] if len(ts_txt) >= 10 else "—"
+                time_str = ts_txt[11:16] + " UTC" if len(ts_txt) >= 16 else "—"
+            shared_history.append(
+                {
+                    "from_email": email_map.get(str(sh.get("owner_id")), "—"),
+                    "to_email": email_map.get(str(sh.get("recipient_id")), "—"),
+                    "document_name": doc_map.get(str(sh.get("document_id")), "Deleted document"),
+                    "date": date_str,
+                    "time": time_str,
+                    "active": sh.get("revoked_at") is None,
+                }
+            )
+
     ctx = _resolve_user_org_context(user)
 
     stats = {
@@ -151,6 +214,7 @@ def dashboard_page():
         org_admin=ctx["org_admin"],
         team_members=ctx["team_members"],
         stats=stats,
+        shared_history=shared_history,
         recent_uploads=owned_docs[:5],
         recent_activity=recent_activity,
     )

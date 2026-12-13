@@ -80,6 +80,11 @@ def ensure_indexes(db: Any, audit_db: Any | None = None) -> None:
         name="idx_org_pw_req",
     )
 
+    # Single-use account activation tokens (hashed)
+    db.account_activations.create_index([("token_hash", ASCENDING)], unique=True, name="uniq_activation_token_hash")
+    db.account_activations.create_index([("user_id", ASCENDING)], name="idx_activation_user_id")
+    db.account_activations.create_index([("expires_at", ASCENDING)], name="idx_activation_expires_at")
+
     # Sessions
     db.sessions.create_index([("token_hash", ASCENDING)], unique=True, name="uniq_token_hash")
     db.sessions.create_index([("user_id", ASCENDING), ("revoked_at", ASCENDING)], name="idx_user_active_sessions")

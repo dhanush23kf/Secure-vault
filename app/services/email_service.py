@@ -117,6 +117,7 @@ class EmailService:
         to_email: str,
         subject: str,
         body_text: str,
+        body_html: str | None = None,
         otp_code: str | None = None,
         purpose: str | None = None,
     ) -> None:
@@ -133,6 +134,7 @@ class EmailService:
                         "to": to_email,
                         "subject": subject,
                         "body": body_text,
+                        "body_html": body_html,
                         "otp": otp_code,
                         "purpose": purpose,
                     }
@@ -167,6 +169,8 @@ class EmailService:
         msg["From"] = mail_from
         msg["To"] = to_email
         msg.set_content(body_text)
+        if body_html:
+            msg.add_alternative(body_html, subtype="html")
 
         smtp_port = int(current_app.config.get("SMTP_PORT", 587))
         smtp_user = current_app.config.get("SMTP_USER", "")
@@ -240,4 +244,81 @@ class EmailService:
             subject=subject,
             body_text=body,
             purpose="security_notice",
+        )
+
+    @staticmethod
+    def send_account_activation_email(
+        *,
+        to_email: str,
+        name: str,
+        username: str,
+        temporary_password: str,
+        role_label: str,
+        organisation_name: str,
+        login_url: str,
+        activation_url: str,
+        expiry_hours: int = 24,
+    ) -> None:
+        """Send a TrustVault-branded onboarding email with login credentials (must change password on 1st login)."""
+        import html as html_lib
+
+        safe_name = html_lib.escape(name)
+        safe_org = html_lib.escape(organisation_name)
+        safe_role = html_lib.escape(role_label)
+        safe_user = html_lib.escape(username)
+        safe_pw = html_lib.escape(temporary_password)
+        safe_login_url = html_lib.escape(login_url, quote=True)
+        safe_url = html_lib.escape(activation_url, quote=True)
+
+        subject = f"Your TrustVault Login Credentials — {organisation_name}"
+        body_text = (
+            f"Hello {name},\n\n"
+            f"An administrator has created your TrustVault {role_label} account for {organisation_name}.\n\n"
+            f"Your Login Credentials:\n"
+            f"Username: {username}\n"
+            f"Temporary Password: {temporary_password}\n"
+            f"Role: {role_label}\n"
+            f"Sign In URL: {login_url}\n\n"
+            f"You will be required to change this temporary password on your first sign-in.\n"
+            f"Or you can set your own password directly using this single-use link (expires in {expiry_hours}h):\n"
+            f"{activation_url}\n"
+        )
+        body_html = (
+            "<!DOCTYPE html><html><body style=\"margin:0;padding:24px;background:#f4f7fb;"
+            "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;\">"
+            "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" "
+            "style=\"max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;"
+            "border-radius:12px;overflow:hidden;\">"
+            "<tr><td style=\"background:#0b1530;padding:20px 28px;color:#ffffff;\">"
+            "<strong style=\"font-size:18px;letter-spacing:0.01em;\">TrustVault</strong>"
+            "<span style=\"display:block;font-size:12px;color:#93c5fd;margin-top:4px;\">"
+            "Server-Enforced Encrypted Document Sharing</span></td></tr>"
+            "<tr><td style=\"padding:28px;\">"
+            f"<h2 style=\"margin:0 0 12px;font-size:20px;color:#0f172a;\">Welcome to {safe_org}, {safe_name}</h2>"
+            f"<p style=\"margin:0 0 16px;font-size:14px;line-height:1.6;color:#334155;\">"
+            f"Your administrator has created your <strong>{safe_role}</strong> account on TrustVault. "
+            "Use the credentials below to sign in:</p>"
+            "<table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" "
+            "style=\"background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:20px;\">"
+            f"<tr><td style=\"padding:14px 16px;font-size:13px;line-height:1.7;color:#334155;\">"
+            f"<strong>Organisation:</strong> {safe_org}<br>"
+            f"<strong>Role:</strong> {safe_role}<br>"
+            f"<strong>Username:</strong> <code>{safe_user}</code><br>"
+            f"<strong>Temporary Password:</strong> <code>{safe_pw}</code></td></tr></table>"
+            "<p style=\"margin:0 0 18px;\">"
+            f"<a href=\"{safe_login_url}\" style=\"display:inline-block;background:#4f46e5;color:#ffffff;"
+            "text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;\">"
+            "Sign In to TrustVault</a></p>"
+            f"<p style=\"margin:0 0 8px;font-size:12px;color:#64748b;\">"
+            "For security, you will be prompted to set a new password on your first login. "
+            f"Alternatively, <a href=\"{safe_url}\" style=\"color:#4f46e5;\">set your password directly here</a> "
+            f"(single-use link, expires in {expiry_hours} hour(s)).</p>"
+            "</td></tr></table></body></html>"
+        )
+        EmailService.send_email(
+            to_email=to_email,
+            subject=subject,
+            body_text=body_text,
+            body_html=body_html,
+            purpose="account_activation",
         )

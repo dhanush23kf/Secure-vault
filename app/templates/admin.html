@@ -2,14 +2,14 @@
 {% set active_nav = 'admin' %}
 {% block title %}Admin Console — TrustVault{% endblock %}
 {% block page_heading %}
-  {% if overview.organisation %}
-    {{ overview.organisation.organisation_name }} &mdash; Administration
-  {% else %}
-    Platform Administration
-  {% endif %}
+  {% set admin_name = (user.name or user.username or user.email or 'Admin') | title %}
+  {% set company_name = (overview.organisation.organisation_name if overview.organisation else 'TrustVault') | title %}
+  Welcome {{ admin_name }} (Admin) - {{ company_name }}
 {% endblock %}
 {% block page_content %}
-<div id="admin-console-root" data-admin-page="1">
+{% set admin_name = (user.name or user.username or user.email or 'Admin') | title %}
+{% set company_name = (overview.organisation.organisation_name if overview.organisation else 'TrustVault') | title %}
+<div id="admin-console-root" data-admin-page="1" data-welcome-greeting="Welcome {{ admin_name }} (Admin) - {{ company_name }}">
   <!-- SECTION 1: OVERVIEW -->
   <section id="section-overview" class="admin-section active">
     {% if is_super_admin and not user.organisation_id %}
@@ -81,23 +81,27 @@
       </div>
     </div>
     {% else %}
-    <div class="stats-grid">
-      <div class="stat-card">
+    <div class="stats-grid stats-grid-4" style="margin-top: 2rem;">
+      <a class="stat-card stat-card-link stat-card-blue" href="#members" data-admin-jump="members">
         <div class="stat-label">Total Members</div>
         <div class="stat-value">{{ overview.total_members }}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Active Members</div>
-        <div class="stat-value" style="color:var(--success);">{{ overview.active_members }}</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">Inactive / Suspended</div>
-        <div class="stat-value" style="color:var(--warning);">{{ overview.inactive_members }}</div>
-      </div>
-      <div class="stat-card">
+        <div class="stat-sub">{{ overview.active_members }} active &middot; {{ overview.inactive_members }} inactive</div>
+      </a>
+      <a class="stat-card stat-card-link stat-card-mint" href="#teams" data-admin-jump="teams">
         <div class="stat-label">Total Teams</div>
         <div class="stat-value">{{ overview.total_teams }}</div>
-      </div>
+        <div class="stat-sub">Manage teams &rarr;</div>
+      </a>
+      <a class="stat-card stat-card-link stat-card-violet" href="{{ url_for('dashboard_bp.my_documents_page') }}">
+        <div class="stat-label">My Documents</div>
+        <div class="stat-value">{{ doc_stats.owned_count }}</div>
+        <div class="stat-sub">{{ doc_stats.shared_with_me_count }} shared with me &rarr;</div>
+      </a>
+      <a class="stat-card stat-card-link" href="#create-user" data-admin-jump="create-user">
+        <div class="stat-label">Create User</div>
+        <div class="stat-value">+</div>
+        <div class="stat-sub">Add User or Team Leader &rarr;</div>
+      </a>
     </div>
     {% endif %}
 
@@ -130,71 +134,122 @@
     </div>
     {% endif %}
 
-    <div class="grid-two">
-      <section class="panel">
-        <div class="panel-header">
-          <h2 class="panel-title">{% if is_super_admin and not user.organisation_id %}Account Distribution{% else %}Team Distribution{% endif %}</h2>
+    <div class="grid-two" style="margin-top:0.65rem;">
+      <section class="panel panel-glass panel-uploads">
+        {% if is_super_admin and not user.organisation_id %}
+        <div class="panel-header panel-header-clean">
+          <h2 class="panel-title">Account Distribution</h2>
         </div>
         <div class="panel-body">
-          {% if is_super_admin and not user.organisation_id %}
-            {% set max_u = [overview.total_members, 1] | max %}
-            <div class="chart-bar-list">
-              <div class="chart-bar-item">
-                <div class="chart-bar-meta"><span>Personal Users</span><span>{{ overview.personal_users_count }}</span></div>
-                <div class="chart-bar-track"><div class="chart-bar-fill" style="width: {{ ((overview.personal_users_count / max_u) * 100) | round(0) }}%;"></div></div>
-              </div>
-              <div class="chart-bar-item">
-                <div class="chart-bar-meta"><span>Organisation Accounts</span><span>{{ overview.org_users_count }}</span></div>
-                <div class="chart-bar-track"><div class="chart-bar-fill" style="width: {{ ((overview.org_users_count / max_u) * 100) | round(0) }}%;"></div></div>
-              </div>
-              <div class="chart-bar-item">
-                <div class="chart-bar-meta"><span>Platform Super Admins</span><span>{{ overview.super_admins_count }}</span></div>
-                <div class="chart-bar-track"><div class="chart-bar-fill" style="width: {{ ((overview.super_admins_count / max_u) * 100) | round(0) }}%;"></div></div>
-              </div>
+          {% set max_u = [overview.total_members, 1] | max %}
+          <div class="chart-bar-list">
+            <div class="chart-bar-item">
+              <div class="chart-bar-meta"><span>Personal Users</span><span>{{ overview.personal_users_count }}</span></div>
+              <div class="chart-bar-track"><div class="chart-bar-fill" data-bar-pct="{{ ((overview.personal_users_count / max_u) * 100) | round(0) }}"></div></div>
             </div>
-          {% elif overview.teams_breakdown %}
-            {% set max_members = [overview.total_members, 1] | max %}
-            <div class="chart-bar-list">
-              {% for t in overview.teams_breakdown %}
-              <div class="chart-bar-item">
-                <div class="chart-bar-meta">
-                  <span>{{ t.team_name }}</span>
-                  <span>{{ t.member_count }} member(s)</span>
-                </div>
-                <div class="chart-bar-track">
-                  <div class="chart-bar-fill" style="width: {{ ((t.member_count / max_members) * 100) | round(0) }}%;"></div>
-                </div>
-              </div>
-              {% endfor %}
+            <div class="chart-bar-item">
+              <div class="chart-bar-meta"><span>Organisation Accounts</span><span>{{ overview.org_users_count }}</span></div>
+              <div class="chart-bar-track"><div class="chart-bar-fill" data-bar-pct="{{ ((overview.org_users_count / max_u) * 100) | round(0) }}"></div></div>
             </div>
-          {% else %}
-            <p style="margin:0;color:var(--text-muted);font-size:0.88rem;">No teams created yet. Open the Teams tab to create one.</p>
-          {% endif %}
+            <div class="chart-bar-item">
+              <div class="chart-bar-meta"><span>Platform Super Admins</span><span>{{ overview.super_admins_count }}</span></div>
+              <div class="chart-bar-track"><div class="chart-bar-fill" data-bar-pct="{{ ((overview.super_admins_count / max_u) * 100) | round(0) }}"></div></div>
+            </div>
+          </div>
         </div>
+        {% else %}
+        <div class="panel-header panel-header-clean">
+          <div class="panel-title-wrap">
+            <span class="panel-title-icon panel-title-icon-blue" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>
+              </svg>
+            </span>
+            <h2 class="panel-title">Recent Uploads</h2>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;align-items:center;gap:0.45rem;padding:0.65rem 1rem;border-bottom:1px solid var(--border-color);">
+          <div aria-hidden="true" style="width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,rgba(79,70,229,0.14),rgba(14,165,233,0.16));border:1px solid rgba(79,70,229,0.22);display:flex;align-items:center;justify-content:center;color:var(--accent-primary);box-shadow:0 4px 14px rgba(79,70,229,0.12);">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="12" y1="18" x2="12" y2="12"/>
+              <polyline points="9 15 12 12 15 15"/>
+            </svg>
+          </div>
+          <a class="btn btn-primary" style="min-height:36px;padding:0.42rem 1rem;" href="{{ url_for('dashboard_bp.my_documents_page') }}#upload">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            Upload Document
+          </a>
+        </div>
+        {% if recent_uploads %}
+        <div>
+          <table class="data-table data-table-clean" style="table-layout:fixed;width:100%;">
+            <thead>
+              <tr>
+                <th>Document</th>
+                <th style="width:72px;">Type</th>
+                <th style="width:76px;text-align:right;">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for doc in recent_uploads[:1] %}
+              <tr>
+                <td style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-top:0.5rem;padding-bottom:0.5rem;" title="{{ doc.filename }}">
+                  <strong>{{ doc.filename }}</strong>
+                </td>
+                <td style="padding-top:0.5rem;padding-bottom:0.5rem;"><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
+                <td style="text-align:right;padding-top:0.5rem;padding-bottom:0.5rem;">
+                  <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          <div style="padding:0.5rem 1.15rem;border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:var(--text-muted);">
+            <span>{{ recent_uploads | length }} total {{ 'document' if (recent_uploads | length) == 1 else 'documents' }}</span>
+            <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.my_documents_page') }}">Read more &rarr;</a>
+          </div>
+        </div>
+        {% else %}
+        <div style="padding:1.25rem 1rem;text-align:center;color:var(--text-muted);font-size:0.86rem;">
+          No recent uploads yet.
+        </div>
+        {% endif %}
+        {% endif %}
       </section>
 
-      <section class="panel">
-        <div class="panel-header">
+      <section class="panel panel-glass panel-activity">
+        <div class="panel-header panel-header-clean">
           <h2 class="panel-title">Recently Created Accounts</h2>
         </div>
         <div class="table-responsive">
-          <table class="data-table">
-            <thead><tr><th>Name</th><th>Username / Email</th><th>Status</th></tr></thead>
+          <table class="data-table data-table-clean">
+            <thead><tr><th>Name</th><th>Username</th><th>Email</th><th>Status</th></tr></thead>
             <tbody>
-              {% for acct in overview.recent_accounts %}
+              {% for acct in overview.recent_accounts[:4] %}
               <tr>
-                <td>{{ acct.name }}</td>
-                <td>{{ acct.username or acct.email }}</td>
-                <td>
+                <td style="padding-top:0.5rem;padding-bottom:0.5rem;"><strong>{{ acct.name }}</strong></td>
+                <td class="mono" style="padding-top:0.5rem;padding-bottom:0.5rem;">{{ acct.username or '—' }}</td>
+                <td style="padding-top:0.5rem;padding-bottom:0.5rem;">{{ acct.email }}</td>
+                <td style="padding-top:0.5rem;padding-bottom:0.5rem;">
                   <span class="badge {% if acct.status == 'active' %}badge-success{% else %}badge-warning{% endif %}">{{ acct.status }}</span>
                 </td>
               </tr>
               {% else %}
-              <tr><td colspan="3" style="color:var(--text-muted);">No accounts created yet.</td></tr>
+              <tr><td colspan="4" style="color:var(--text-muted);">No accounts created yet.</td></tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
+        {% if overview.recent_accounts %}
+        <div style="padding:0.5rem 1.15rem;border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:var(--text-muted);margin-top:auto;">
+          <span>Showing latest {{ [overview.recent_accounts | length, 4] | min }} of {{ overview.total_members }}</span>
+          <a class="btn btn-secondary btn-sm" href="#members" data-admin-jump="members">View all &rarr;</a>
+        </div>
+        {% endif %}
       </section>
     </div>
   </section>
@@ -306,7 +361,7 @@
                 {% if is_super_admin and not user.organisation_id %}
                   <span style="font-size:0.8rem;color:var(--text-muted);">Read-Only</span>
                 {% elif m.id != user.id %}
-                <div class="action-row">
+                <div class="action-row action-row-nowrap">
                   <button type="button" class="btn btn-secondary btn-sm js-admin-edit-member"
                           data-user-id="{{ m.id }}" data-name="{{ m.name }}" data-team-id="{{ m.team_id or '' }}">Edit</button>
                   {% if m.status == 'active' %}
@@ -355,7 +410,7 @@
       </div>
     </div>
     {% else %}
-    <div class="grid-two">
+    <div class="grid-two" style="margin-top:0.65rem;">
       <div class="panel">
         <div class="panel-header"><h2 class="panel-title">Create Team</h2></div>
         <div class="panel-body">
@@ -445,7 +500,8 @@
           <div class="form-group">
             <label class="form-label" for="cu-role">Organisational Role</label>
             <select class="form-control" id="cu-role">
-              <option value="organisation_user">Organisation User</option>
+              <option value="organisation_user">User</option>
+              <option value="team_leader">Team Leader</option>
               {% if is_super_admin %}
               <option value="organisation_admin">Organisation Admin</option>
               {% endif %}
@@ -520,5 +576,6 @@
 </div>
 {% endblock %}
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+<script src="{{ url_for('static', filename='js/documents.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin.js', v='20261213a') }}"></script>
 {% endblock %}

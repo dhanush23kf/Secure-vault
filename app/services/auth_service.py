@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import re
 from datetime import datetime, timezone
@@ -599,7 +600,12 @@ class AuthService:
 
     @staticmethod
     def request_personal_password_reset(*, email: str) -> str:
-        """Send a 6-digit password recovery OTP for personal or org users without leaking existence."""
+        """Send a 6-digit password recovery OTP with automatic backend role detection.
+
+        Supports personal users, organisation users, team leaders, and organisation_admin
+        accounts without revealing account existence or role to the caller.
+        Platform super_admin accounts remain blocked from web password reset.
+        """
         norm_email = normalize_email(email or "")
         if not norm_email:
             raise ValidationError("Please enter a valid email address.")
@@ -609,15 +615,19 @@ class AuthService:
             user is not None
             and user.get("status") == "active"
             and bool(user.get("email_verified", True))
-            and not is_admin_role(user)
+            and not is_super_admin(user)
         ):
-            OtpService.issue_otp(user=user, purpose="password_reset", enforce_cooldown=True)
+            otp_purpose = "admin_recovery" if user.get("role") == "organisation_admin" else "password_reset"
+            OtpService.issue_otp(user=user, purpose=otp_purpose, enforce_cooldown=True)
             AuditService.record_event(
                 actor=user,
                 action="password_reset_requested",
                 outcome="success",
                 target_user_id=str(user["_id"]),
-                metadata={"organisation_id": user.get("organisation_id")},
+                metadata={
+                    "organisation_id": user.get("organisation_id"),
+                    "detected_role": user.get("role"),
+                },
             )
         return mask_email(norm_email)
 
@@ -629,7 +639,7 @@ class AuthService:
         new_password: str,
         confirm_password: str,
     ) -> None:
-        """Verify recovery OTP, update password, invalidate tokens/sessions, and notify user."""
+        """Verify recovery OTP (auto-detecting account role), update password, and revoke sessions."""
         if new_password != confirm_password:
             raise ValidationError("New password and confirmation do not match.")
         pw_errors = validate_password_strength(new_password)
@@ -643,11 +653,12 @@ class AuthService:
             user is None
             or user.get("status") != "active"
             or not bool(user.get("email_verified", True))
-            or is_admin_role(user)
+            or is_super_admin(user)
         ):
             raise OtpError("Invalid or expired password recovery code.", status_code=400)
 
-        OtpService.verify_otp(user=user, purpose="password_reset", otp_code=otp_code)
+        otp_purpose = "admin_recovery" if user.get("role") == "organisation_admin" else "password_reset"
+        OtpService.verify_otp(user=user, purpose=otp_purpose, otp_code=otp_code)
 
         user_id = str(user["_id"])
         now = datetime.now(timezone.utc)
@@ -807,6 +818,96 @@ class AuthService:
             subject="Your TrustVault administrator password was changed",
             message="Your administrator password was reset via email verification and all previous sessions were signed out.",
         )
+
+    @staticmethod
+    def activate_invited_account(
+        *,
+        token: str,
+        new_password: str,
+        confirm_password: str,
+    ) -> dict[str, Any]:
+        """Consume a single-use hashed activation token, set password, and activate account."""
+        raw_token = (token or "").strip()
+        if not raw_token:
+            raise ValidationError("Activation token is missing.")
+        if new_password != confirm_password:
+            raise ValidationError("Password and confirmation do not match.")
+        pw_errors = validate_password_strength(new_password)
+        if pw_errors:
+            raise ValidationError(" ".join(pw_errors))
+
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        db = get_db()
+        now = datetime.now(timezone.utc)
+
+        activation_doc = db.account_activations.find_one_and_update(
+            {
+                "token_hash": token_hash,
+                "used_at": None,
+                "expires_at": {"$gt": now},
+            },
+            {"$set": {"used_at": now}},
+        )
+        if activation_doc is None:
+            raise ValidationError("Activation link is invalid, expired, or has already been used.")
+
+        user_id = str(activation_doc["user_id"])
+        user = db.users.find_one({"_id": user_id})
+        if user is None or user.get("status") != "active":
+            raise ValidationError("Account is unavailable or suspended.")
+
+        prev_hash = user["password_hash"]
+        prev_must_change = bool(user.get("must_change_password", True))
+
+        def _update(session: Any | None) -> dict[str, Any]:
+            db.users.update_one(
+                {"_id": user_id},
+                {
+                    "$set": {
+                        "password_hash": hash_password(new_password),
+                        "email_verified": True,
+                        "must_change_password": False,
+                        "updated_at": now,
+                    }
+                },
+                session=session,
+            )
+            return user
+
+        def _audit(_: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "actor": user,
+                "action": "account_activated",
+                "outcome": "success",
+                "target_user_id": user_id,
+                "metadata": {
+                    "organisation_id": user.get("organisation_id"),
+                    "role": user.get("role"),
+                },
+            }
+
+        def _rollback(_: dict[str, Any]) -> None:
+            db.users.update_one(
+                {"_id": user_id},
+                {
+                    "$set": {
+                        "password_hash": prev_hash,
+                        "must_change_password": prev_must_change,
+                    }
+                },
+            )
+            db.account_activations.update_one(
+                {"_id": activation_doc["_id"]},
+                {"$set": {"used_at": None}},
+            )
+
+        AuditService.execute_audited_operation(
+            business_fn=_update,
+            audit_builder=_audit,
+            rollback_fn=_rollback,
+        )
+        SessionService.revoke_all_for_user(user_id)
+        return serialize_user(user)
 
     @staticmethod
     def logout_user(*, user: dict[str, Any], session_doc: dict[str, Any]) -> None:

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import hashlib
 import io
+import threading
 import zipfile
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -203,6 +205,14 @@ class StorageService:
     def generate_safe_preview_metadata(doc: dict[str, Any]) -> dict[str, Any]:
         """Generate safe non-original preview payload (never returns raw original binary)."""
         ext = doc.get("extension", "").lower()
+
+        if ext in {"png", "jpg", "jpeg"}:
+            return {
+                "preview_type": "pages",
+                "page_count": 1,
+                "max_preview_pages": 1,
+            }
+
         data = StorageService.read_bytes(doc["gridfs_file_id"])
 
         if ext == "pdf":
@@ -212,13 +222,6 @@ class StorageService:
                 "preview_type": "pages",
                 "page_count": page_count,
                 "max_preview_pages": min(page_count, 50),
-            }
-
-        if ext in {"png", "jpg", "jpeg"}:
-            return {
-                "preview_type": "pages",
-                "page_count": 1,
-                "max_preview_pages": 1,
             }
 
         if ext == "txt":
@@ -288,21 +291,33 @@ class StorageService:
 
         raise FileValidationError("Preview unsupported for this format.")
 
+    _PREVIEW_CACHE: OrderedDict[tuple[str, int], bytes] = OrderedDict()
+    _PREVIEW_CACHE_LOCK = threading.Lock()
+    _PREVIEW_CACHE_MAX_ITEMS = 64
+
     @staticmethod
     def render_safe_preview_page_png(doc: dict[str, Any], page_number: int) -> bytes:
         """Render a sanitized PNG preview page for PDF or image documents (never original bytes)."""
         ext = doc.get("extension", "").lower()
+        cache_key = (str(doc["gridfs_file_id"]), int(page_number))
+
+        with StorageService._PREVIEW_CACHE_LOCK:
+            cached = StorageService._PREVIEW_CACHE.get(cache_key)
+            if cached is not None:
+                StorageService._PREVIEW_CACHE.move_to_end(cache_key)
+                return cached
+
         data = StorageService.read_bytes(doc["gridfs_file_id"])
+        rendered: bytes | None = None
 
         if ext == "pdf":
             with pymupdf.open(stream=data, filetype="pdf") as pdf_doc:
                 if page_number < 1 or page_number > pdf_doc.page_count:
                     raise ValueError("Requested page number is out of range.")
                 page = pdf_doc.load_page(page_number - 1)
-                pix = page.get_pixmap(dpi=144, alpha=False)
-                return pix.tobytes("png")
-
-        if ext in {"png", "jpg", "jpeg"}:
+                pix = page.get_pixmap(dpi=115, alpha=False)
+                rendered = pix.tobytes("png")
+        elif ext in {"png", "jpg", "jpeg"}:
             if page_number != 1:
                 raise ValueError("Image preview only has page 1.")
             with Image.open(io.BytesIO(data)) as img:
@@ -310,10 +325,18 @@ class StorageService:
                 # Cap preview resolution and strip all metadata/EXIF by re-encoding to PNG
                 rgb_img.thumbnail((1600, 1600))
                 out = io.BytesIO()
-                rgb_img.save(out, format="PNG", optimize=True)
-                return out.getvalue()
+                rgb_img.save(out, format="PNG", compress_level=1)
+                rendered = out.getvalue()
+        else:
+            raise ValueError("Page image rendering is only available for PDF and image files.")
 
-        raise ValueError("Page image rendering is only available for PDF and image files.")
+        with StorageService._PREVIEW_CACHE_LOCK:
+            StorageService._PREVIEW_CACHE[cache_key] = rendered
+            StorageService._PREVIEW_CACHE.move_to_end(cache_key)
+            while len(StorageService._PREVIEW_CACHE) > StorageService._PREVIEW_CACHE_MAX_ITEMS:
+                StorageService._PREVIEW_CACHE.popitem(last=False)
+
+        return rendered
 
 
 def _safe_xml_fromstring(xml_bytes: bytes):

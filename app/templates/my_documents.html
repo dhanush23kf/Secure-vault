@@ -44,7 +44,21 @@
       <tbody id="my-documents-tbody">
         {% for doc in documents %}
         <tr data-doc-row="{{ doc.id }}">
-          <td><strong>{{ doc.filename }}</strong></td>
+          <td>
+            <span class="doc-name-cell">
+              <strong class="js-doc-filename">{{ doc.filename }}</strong>
+              <button type="button" class="btn-icon-edit js-rename-doc"
+                      data-doc-id="{{ doc.id }}"
+                      data-doc-name="{{ doc.filename }}"
+                      data-doc-ext="{{ doc.extension }}"
+                      title="Rename document"
+                      aria-label="Rename {{ doc.filename }}">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+                </svg>
+              </button>
+            </span>
+          </td>
           <td><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
           <td>{{ (doc.size / 1024) | round(1) }} KB</td>
           <td class="mono">{{ doc.created_at }}</td>
@@ -76,22 +90,69 @@
   </div>
 </section>
 
-<!-- Sharing Management Modal (Screen 8) -->
+<!-- Share Document Modal (Share Only) -->
 <div id="share-modal" class="modal-backdrop" data-is-org="{{ '1' if user.organisation_id else '0' }}" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
-  <div class="modal-dialog">
-    <div class="modal-header">
-      <h3 id="share-modal-title">Manage Document Access</h3>
-      <button type="button" class="btn btn-ghost btn-sm" id="close-share-modal" aria-label="Close modal">Close</button>
+  <div class="modal-dialog share-modal-dialog">
+    <div class="modal-header share-modal-header">
+      <div class="share-modal-title-wrap">
+        <h3 id="share-modal-title">Share Document</h3>
+        <div class="share-modal-doc-meta">
+          <span class="share-doc-chip">Document: <strong id="share-modal-doc-name"></strong></span>
+        </div>
+      </div>
+      <div class="share-modal-header-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="open-manage-from-share-btn">Manage Access (<span id="share-header-active-count">0</span>)</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="close-share-modal" aria-label="Close modal">Close</button>
+      </div>
     </div>
-    <div class="modal-body">
-      <p style="margin-top:0;font-size:0.9rem;color:var(--text-secondary);">
-        Document: <strong id="share-modal-doc-name"></strong>
-      </p>
-      <div id="share-feedback" style="display:none;"></div>
+    <div class="modal-body share-modal-body">
+      <div id="share-feedback" style="display:none;margin-bottom:0.85rem;"></div>
 
-      <div id="team-members-section" style="display:none;margin-bottom:1.25rem;">
-        <h4 id="team-members-heading" style="margin:0 0 0.5rem;font-size:0.92rem;">Team Members</h4>
-        <div class="table-responsive" style="border:1px solid var(--border-color);border-radius:var(--radius-sm);">
+      <input type="hidden" id="share-doc-id" value="">
+      <input type="hidden" id="selected-recipient-id" value="">
+
+      {% if not user.organisation_id %}
+      <div class="share-subcard">
+        <div class="share-subcard-head">
+          <h4>Grant Access</h4>
+          <span class="share-subcard-hint">Enter recipient email</span>
+        </div>
+        <form id="grant-share-form">
+          <div class="form-group">
+            <label class="form-label" for="recipient-search-input">Recipient Email Address</label>
+            <input class="form-control" id="recipient-search-input" type="email" required placeholder="Enter exact recipient email (e.g. colleague@example.com)" autocomplete="off">
+            <div id="recipient-search-results" class="search-dropdown" style="display:none;"></div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="share-permission-select">Permission Level</label>
+            <div class="perm-pill-group" role="group" aria-label="Quick permission level">
+              <button type="button" class="perm-pill-btn active" data-perm-choice="view">View Only</button>
+              <button type="button" class="perm-pill-btn" data-perm-choice="download">View &amp; Download</button>
+            </div>
+            <select class="form-control" id="share-permission-select" name="permission" style="margin-top:0.45rem;">
+              <option value="view">View only (Safe preview — download blocked)</option>
+              <option value="download">View &amp; Download (Original file access)</option>
+            </select>
+          </div>
+
+          <div class="share-form-actions">
+            <button type="submit" id="grant-share-btn" class="btn btn-primary">Grant Access</button>
+            <button type="button" id="clear-share-form-btn" class="btn btn-ghost btn-sm">Clear</button>
+          </div>
+        </form>
+      </div>
+      {% endif %}
+
+      <div id="team-members-section" class="share-subcard" style="display:none;">
+        <div class="share-subcard-head">
+          <h4 id="team-members-heading">Team Members</h4>
+          <button type="button" id="share-all-team-btn" class="btn btn-secondary btn-sm" style="display:none;">Share All (View)</button>
+        </div>
+        <div style="margin-bottom:0.55rem;">
+          <input type="text" id="team-member-filter" class="form-control" placeholder="Filter team or org members..." autocomplete="off">
+        </div>
+        <div class="table-responsive share-scroll-box share-members-scroll">
           <table class="data-table">
             <thead>
               <tr>
@@ -104,53 +165,86 @@
           </table>
         </div>
       </div>
+    </div>
+  </div>
+</div>
 
-      <form id="grant-share-form" style="margin-bottom:1.5rem;">
-        <input type="hidden" id="share-doc-id" value="">
-        <input type="hidden" id="selected-recipient-id" value="">
-
-        <div class="form-group">
-          {% if user.organisation_id %}
-            <label class="form-label" for="recipient-search-input">Search Organisation Member by Email or Username</label>
-            <input class="form-control" id="recipient-search-input" type="text" placeholder="Type at least 2 characters" autocomplete="off">
-            <div id="recipient-search-results" class="search-dropdown" style="display:none;"></div>
-          {% else %}
-            <label class="form-label" for="recipient-search-input">Recipient Email Address</label>
-            <input class="form-control" id="recipient-search-input" type="email" required placeholder="Enter exact recipient email (e.g. colleague@example.com)" autocomplete="off">
-            <div id="recipient-search-results" class="search-dropdown" style="display:none;"></div>
-          {% endif %}
+<!-- Separate Manage Access Modal (Shared People & Settings Only) -->
+<div id="manage-access-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="manage-access-title">
+  <div class="modal-dialog share-modal-dialog">
+    <div class="modal-header share-modal-header">
+      <div class="share-modal-title-wrap">
+        <h3 id="manage-access-title">Shared People &amp; Settings</h3>
+        <div class="share-modal-doc-meta">
+          <span class="share-doc-chip">Document: <strong id="manage-modal-doc-name"></strong></span>
+          <span id="share-active-count-badge" class="badge badge-info">0 Active</span>
         </div>
-
-        <div class="form-group">
-          <label class="form-label" for="share-permission-select">Permission Level</label>
-          <select class="form-control" id="share-permission-select" name="permission">
-            <option value="view">View only (Safe preview — download blocked)</option>
-            <option value="download">View &amp; Download (Original file access)</option>
-          </select>
-        </div>
-
-        <button type="submit" id="grant-share-btn" class="btn btn-primary">Grant Access</button>
-      </form>
-
-      <h4 style="margin:0 0 0.65rem;font-size:0.92rem;">Recipients &amp; History</h4>
-      <div class="table-responsive">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Recipient</th>
-              <th>Permission</th>
-              <th>Status</th>
-              <th>Manage</th>
-            </tr>
-          </thead>
-          <tbody id="shares-list-tbody"></tbody>
-        </table>
       </div>
+      <div class="share-modal-header-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="back-to-share-btn">Back to Share</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="close-manage-modal" aria-label="Close modal">Close</button>
+      </div>
+    </div>
+    <div class="modal-body share-modal-body">
+      <div id="manage-feedback" style="display:none;margin-bottom:0.85rem;"></div>
+
+      <div class="share-subcard">
+        <div class="share-subcard-head">
+          <div>
+            <h4>Shared People &amp; History</h4>
+            <span class="share-subcard-hint">Change permissions, revoke, or re-grant access</span>
+          </div>
+          <button type="button" id="revoke-all-shares-btn" class="btn btn-danger btn-sm" style="display:none;">Revoke All</button>
+        </div>
+
+        <div class="share-filter-bar" role="group" aria-label="Filter shared people">
+          <button type="button" class="share-filter-btn active" data-share-filter="all">All (<span id="count-share-all">0</span>)</button>
+          <button type="button" class="share-filter-btn" data-share-filter="active">Active (<span id="count-share-active">0</span>)</button>
+          <button type="button" class="share-filter-btn" data-share-filter="revoked">Revoked (<span id="count-share-revoked">0</span>)</button>
+        </div>
+
+        <div class="table-responsive share-scroll-box share-history-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Recipient</th>
+                <th>Permission</th>
+                <th>Status</th>
+                <th>Manage</th>
+              </tr>
+            </thead>
+            <tbody id="shares-list-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- Rename Document Modal -->
+<div id="rename-doc-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rename-doc-title">
+  <div class="modal-dialog" style="max-width:440px;">
+    <div class="modal-header">
+      <h3 id="rename-doc-title">Rename Document</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="close-rename-modal" aria-label="Close modal">Close</button>
+    </div>
+    <div class="modal-body">
+      <div id="rename-feedback" style="display:none;margin-bottom:0.75rem;"></div>
+      <form id="rename-doc-form">
+        <input type="hidden" id="rename-doc-id" value="">
+        <div class="form-group">
+          <label class="form-label" for="rename-doc-input">Document Name</label>
+          <div class="input-action-row" style="align-items:center;">
+            <input class="form-control" id="rename-doc-input" type="text" required maxlength="170" autocomplete="off">
+            <span id="rename-doc-ext" class="badge badge-neutral" style="display:none;"></span>
+          </div>
+        </div>
+        <button type="submit" id="rename-save-btn" class="btn btn-primary">Save Name</button>
+      </form>
     </div>
   </div>
 </div>
 {% endblock %}
 {% block page_scripts %}
-<script src="{{ url_for('static', filename='js/documents.js') }}"></script>
-<script src="{{ url_for('static', filename='js/sharing.js') }}"></script>
+<script src="{{ url_for('static', filename='js/documents.js', v='20261212c') }}"></script>
+<script src="{{ url_for('static', filename='js/sharing.js', v='20261211f') }}"></script>
 {% endblock %}

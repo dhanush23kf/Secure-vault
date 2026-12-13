@@ -1,140 +1,108 @@
+# PROMPTS.md — My Development Log
+
+I built TrustVault with a role-based login and document-sharing system (Personal users, Organisation users / Team Leaders, and Organisation admins). I first sketched my login and dashboard screens on paper and used AI to help build and test the app. Below is an honest log of what I asked for, where the AI got things wrong, and what I fixed myself.
+
+---
+
+                  < DAY 1 — 05 Dec 2026 — Role-Based Login & Authorisation Checks>
+
+
+
+- **What I asked for:** I wanted a single login system where personal users go to their personal workspace, org employees go to their company workspace, and org admins go to the admin panel.
+
+
+- **What the AI gave me:** The first version trusted a `role` / `portal` field sent from the browser form and let admins access too many document endpoints.
+
+
+- **What was wrong:** Anyone could open DevTools, change the role in the request body, and log in or register with higher privileges. Also, admins should not be able to read employees' private documents.
+
+
+- **What I changed:** Removed client-side role trust completely, forced `role="user"` on public signup. and made sure `PermissionService.can_manage_document()` checks the actual document `owner_id` on the backend (`tests/test_authorisation.py`, `tests/test_admin.py`).
+
+
+                     DAY 2 — 06 Dec 2026 — View vs Download & Immediate Revocation
+
+
+- **What I asked for:** Owners should be able to share a file with either `view` or `download` permission, and clicking Revoke should stop access right away.
+
+
+- **What the AI gave me:** It only checked permissions once at the start of the request, and the preview route was close to serving raw file data.
+
+
+- **What was wrong:** A `view`-only user could still try calling `/download`, and if access was revoked while a large file was downloading, the download would still finish.
+
+
+- **What I changed:** Kept `/view` strictly for converted safe previews (PNGs / extracted text) and `/download` strictly for `owner` or `download` users, and added a mid-stream check (`_guarded_stream`) that re-checks MongoDB permissions on every chunk and stops immediately if revoked (`tests/test_revocation.py`).
+
+
+
+                          DAY 3 — 07 Dec 2026 — Tamper-Evident Audit Log
 
 
 
 
-I Build this website with "ROLE BASED LOGIN SYSTEM" 
 
-it contain of
-
- 1) organisation admin login (accessed at right corner of login page by clicking "create organisation)
-
-first organisation admin enroll the company name and admin details and generate admin credintials and by using that credintials organisation admin redirect into admin panel
-
-here orgranisation admin can able to create login credintials to the employees who are working in thier organisation ...with that login credintials organisation employees will be login and within organisation documents sharing will be happening..
-
-2) personal login
-
-personal login will be created by individual persons/ non organisational persons...here to share the documents they need to create account and they login and they will upload the file and they will share the files by entering non organisational persons
+- **What I asked for:** Every upload, share, revoke, view, download, and login must be logged in an append-only audit trail that nobody can silently edit.
 
 
+- **What the AI gave me:** Initially it wrote audit logs inside a loose `try/except` after saving the document, without hash chaining.
 
-                propmt i used to build the project
+
+- **What was wrong:** If writing the audit log failed (or two requests happened together), the file upload/share still succeeded with a gap in the audit log.
+
+
+- **What I changed:** Stored audit events in a separate database (`MONGODB_AUDIT_DATABASE`) with HMAC-SHA256 hash chaining (`prev_hash` + `entry_hash`), and wrapped uploads, shares, renames, and deletes in `execute_audited_operation()` so the operation rolls back if the audit write fails (`tests/test_audit.py`).
 
 
 
 
-Build **TrustVault**, a production-ready, security-first document-sharing application using HTML, CSS, Vanilla JavaScript, Python, Flask, and MongoDB. Security must be the highest priority. Create a professional, responsive, modern interface with a fully functional backend.
-
-**TECH STACK**
-- Frontend: HTML5, CSS3, Vanilla JavaScript.
-- Backend: Python Flask with modular architecture.
-- Database: MongoDB with proper indexes.
-- Authentication: Secure Flask sessions and Argon2id password hashing.
-- Storage: Private file storage with no public file URLs.
-
-**CORE FEATURES**
-1. User registration, login, logout, and secure session management.
-2. Upload documents with private-by-default access.
-3. Share documents with registered users using VIEW or DOWNLOAD permissions.
-4. VIEW users can preview but cannot download.
-5. DOWNLOAD users can preview and download.
-6. Owners can grant, modify, and revoke permissions.
-7. Revocation must immediately block all previous access routes.
-8. Dashboard showing owned documents and received shares.
-9. Document management, deletion, and audit history.
-10. Admin role with explicitly verified privileges.
-
-**CRITICAL SECURITY REQUIREMENTS**
-- Enforce authorization on the server for EVERY document request.
-- Verify authentication, ownership, and current permissions directly against MongoDB.
-- Prevent IDOR, privilege escalation, unauthorized API access, and document ID guessing.
-- Never rely on frontend checks or hidden buttons.
-- Never expose storage paths or public download URLs.
-- Recheck permissions on every preview and download request.
-- Old links, IDs, and tokens must stop working immediately after revocation.
-- Only owners or authorized admins can share, revoke, and delete documents.
-- Validate uploaded files, MIME types, extensions, filenames, and sizes.
-- Prevent SQL/NoSQL injection, XSS, CSRF, path traversal, malicious uploads, and brute-force attacks.
-- Use HTTP-only, Secure, SameSite cookies, CSRF protection, session expiration, and login rate limiting.
-- Store secrets in environment variables, never in source code.
-
-**AUDIT SYSTEM**
-Implement an append-only audit collection recording actor ID, action, document ID, timestamp, and previous-entry hash. Use SHA-256 hash chaining to detect tampering. Record successful uploads, shares, revocations, views, downloads, and logins exactly once. Never expose update or delete operations for audit records.
-
-**SECURITY TESTING**
-Write automated tests proving:
-G1: Unauthorized users cannot access documents.
-G2: Revocation immediately blocks previously authorized users.
-G3: VIEW permission cannot download.
-G4: Non-owners cannot share, revoke, or delete.
-G5: Audit entries cannot be modified or deleted.
-
-Test direct API requests, manipulated IDs, old links, expired sessions, and privilege escalation.
-
-**DELIVERABLES**
-Complete working application, responsive UI, Flask backend, MongoDB integration, database indexes, automated tests, README.md, THREATS.md, PROMPTS.md, and deployment configuration.
-
-Use real persistent storage and deploy to a public URL. Never fake functionality. Verify every security guarantee with automated tests before declaring the application complete.
+                     DAY 4 — 10 Dec 2026 — Email Delivery Failing on Render Free Tier
 
 
 
 
-                       CHALLENGES WITH AI
+- **What I asked for:** Send 6-digit OTP verification emails from the live Render deployment using Gmail SMTP.
+
+
+- **What the AI gave me:** Standard Python `smtplib` code on port 587.
+
+
+- **What was wrong:** Render's free tier blocks outbound SMTP ports, so every OTP request got stuck and returned `503`. When I tried an Apps Script webhook, it returned `200 OK` even when the body said `"Unauthorized"`, so the app thought the email was sent.
+
+
+- **What I changed:** Added HTTPS email API support (Brevo, Resend, and Webhook) in `EmailService`, made it check the response body for errors, and cleaned up pending OTP records whenever email delivery fails (`tests/test_security_hardening.py`).
 
 
 
 
-# Challenges Faced During TrustVault Development
+                          ### Entry 5 — 10 Dec 2026 — Exposing Email in `/verify-email` URL
 
-### 1. AI-Generated Code Issues
-AI-generated code sometimes contained errors, outdated methods, incorrect logic, and incomplete implementations. Some generated features did not integrate properly with the existing project. Manual debugging, code review, and repeated testing were necessary.
 
-### 2. Regular UI Design
-Maintaining a consistent and professional UI was challenging. Some AI-generated interfaces looked too generic or had inconsistent layouts, colors, spacing, and components. The design needed additional customization to achieve a clean, user-friendly appearance.
 
-### 3. Duplicate Database Issues
-Multiple database connections and repeated collection creation caused duplicate database and data-management issues. Maintaining a single, consistent database structure and preventing duplicate records required careful configuration.
+- **What I asked for:** After a user registers, send them to `/verify-email` to type their OTP.
 
-### 4. SMTP Configuration Problems
-Email verification and password-related email services faced SMTP authentication failures, configuration errors, connection problems, and delivery issues. Correct SMTP credentials, server settings, and environment variables were essential.
 
-### 5. Login and Authentication Problems
-Login pages experienced issues involving session management, password validation, incorrect credentials, authentication failures, and redirect handling. Additional testing was required to ensure secure and reliable authentication.
+- **What the AI gave me:** It redirected to `/verify-email?email=...` with the user's email in the URL.
 
-### 6. Responsive Design Challenges
-Making the application flexible across mobile phones, tablets, laptops, and desktops was challenging. Different screen sizes caused layout, spacing, navigation, and component alignment problems. Responsive CSS and device testing helped address these issues.
 
-### 7. Database Management and Control
-Managing database changes was another major challenge. Incorrect configuration or unexpected database operations could affect existing records or create inconsistencies. Proper database controls, backups, validation, and migration strategies were necessary to maintain data integrity.
+- **What was wrong:** Putting an email address in the query string leaks user info into browser history and server logs.
 
-### 8. Overall Learning
-These challenges highlighted the importance of not blindly trusting AI-generated code. Every feature requires manual verification, proper testing, security checks, and careful integration before deployment.
+
+
+- **What I changed:** Switched it to a signed `HttpOnly` cookie (`_set_pending_email_cookie`) read only by the Flask backend.
 
 
 
 
-DATE :- 5/12/2026
+              ### Entry 6 — 12 Dec 2026 — Smart Forgot Password, Team Leader Emails, Rename & Viewer Speed
 
-i Done desinging login page firstly but i stuck at login 
-page building becuase of how i can integrate role based login system and i desinged my UI in paper and i start propmting to AI
 
-DATE :- 6/12/2026
 
-I completed login page Building and i designed the UI 
-and funtinalities of admin dashborad like what admin can do like create username, and password for his employess and giveing credintials to the employes
 
-DATE:-  7/12/2026
+- **What I asked for:** Remove manual role tabs from Forgot Password, let admins create `User` and `Team Leader` accounts with automatic activation emails, add a pencil button to rename uploaded files, and fix lag when opening documents.
 
-i go through with admin UI and all features and funtionalities and creating login credintials for users in orgainsation and start building UI For users ..
 
-DATE:- 8/12/2026
+- **What the AI gave me:** Earlier versions had separate Personal/Org/Admin tabs on Forgot Password, blocked dots (`.`) in renamed filenames, and re-downloaded the whole PDF from GridFS for every single page preview with slow PNG compression.
 
-most of my project is completed and i go throgh all the feautres and implementations every day in my local server
 
-DATE :- 9/ 12/2026
-
-I pushed my project into github and check for security issues
-
-DATE :- 10/12/2026
-
-I Put my project into render for server running so finallly my project is in live with good functionalities
+- **What I changed:** Made Forgot Password detect the account role automatically on the backend without leaking whether an email exists; added `team_leader` role + single-use SHA-256 hashed activation links (never emailing passwords, and rolling back the user if email fails); allowed dots in renamed filenames (`PATCH /api/documents/<id>`); and added lazy loading + an in-memory preview cache behind live permission checks (`tests/test_enhancements.py`).

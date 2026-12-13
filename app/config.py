@@ -68,6 +68,10 @@ class BaseConfig:
         os.environ.get("OTP_RESEND_COOLDOWN_SECONDS"), 60
     )
     OTP_MAX_ATTEMPTS: int = _parse_int(os.environ.get("OTP_MAX_ATTEMPTS"), 5)
+    ACTIVATION_TOKEN_EXPIRY_SECONDS: int = _parse_int(
+        os.environ.get("ACTIVATION_TOKEN_EXPIRY_SECONDS"), 86400
+    )
+    APP_BASE_URL: str = os.environ.get("APP_BASE_URL", "").strip().rstrip("/")
     SMTP_HOST: str = os.environ.get("SMTP_HOST", "").strip()
     SMTP_PORT: int = _parse_int(os.environ.get("SMTP_PORT"), 587)
     SMTP_USER: str = os.environ.get("SMTP_USER", "").strip()

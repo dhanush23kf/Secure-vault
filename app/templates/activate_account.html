@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Activate Account — TrustVault{% endblock %}
+{% block head_extra %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+{% block body %}
+<div class="centered-auth-shell">
+  <div style="width:100%;max-width:470px;display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem;">
+    <a class="brand-lockup" href="{{ url_for('auth_bp.login_page') }}">
+      <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="TrustVault logo">
+      <span>TrustVault</span>
+    </a>
+    <button type="button" class="theme-toggle-btn js-theme-toggle">Theme</button>
+  </div>
+
+  <main class="auth-panel-card" style="max-width:470px;">
+    <a class="back-link-btn" href="{{ url_for('auth_bp.login_page') }}">&larr; Back to sign in</a>
+    <div class="auth-panel-header">
+      <h2>Activate Your Account</h2>
+      <p>Set a strong password to activate your TrustVault access.</p>
+    </div>
+
+    <div id="activate-feedback" style="display:none;" role="alert"></div>
+
+    {% if token %}
+    <form id="activate-account-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" id="activate-token" value="{{ token }}">
+      <div class="form-group">
+        <label class="form-label" for="activate-new-pw">New Password</label>
+        <div class="password-wrapper">
+          <input class="form-control" id="activate-new-pw" type="password" required minlength="10" autocomplete="new-password" placeholder="At least 10 characters">
+          <button type="button" class="toggle-password-btn" data-toggle-password="activate-new-pw">Show</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="activate-confirm-pw">Confirm Password</label>
+        <div class="password-wrapper">
+          <input class="form-control" id="activate-confirm-pw" type="password" required minlength="10" autocomplete="new-password" placeholder="Re-enter password">
+          <button type="button" class="toggle-password-btn" data-toggle-password="activate-confirm-pw">Show</button>
+        </div>
+      </div>
+      <button type="submit" id="activate-submit-btn" class="btn btn-primary auth-submit">Activate Account</button>
+    </form>
+    {% else %}
+    <div class="alert alert-error" role="alert">
+      Activation token is missing or invalid. Please use the link sent to your email.
+    </div>
+    {% endif %}
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/auth.js', v='20261212b') }}"></script>
+{% endblock %}

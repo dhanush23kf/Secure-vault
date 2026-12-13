@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import string
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from email_validator import EmailNotValidError, validate_email
+from flask import current_app, has_request_context, request
 from pymongo.errors import DuplicateKeyError
 
 from app.extensions import get_db
@@ -29,6 +32,7 @@ from app.models.users import (
 )
 from app.security.passwords import hash_password, validate_password_strength
 from app.services.audit_service import AuditService
+from app.services.email_service import EmailDeliveryError, EmailService
 from app.services.session_service import SessionService
 
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,40}$")
@@ -352,7 +356,7 @@ class OrgService:
             raise OrgError(f"Invalid email address: {exc}") from exc
         norm_email = normalize_email(canonical_email)
 
-        allowed_roles = {"organisation_user"}
+        allowed_roles = {"organisation_user", "team_leader"}
         if is_super_admin(admin_user):
             allowed_roles.add("organisation_admin")
         if role not in allowed_roles:
@@ -423,6 +427,67 @@ class OrgService:
             audit_builder=_audit,
             rollback_fn=_rollback,
         )
+
+        # Issue short-lived, single-use hashed activation token and email recipient
+        expiry_seconds = int(current_app.config.get("ACTIVATION_TOKEN_EXPIRY_SECONDS", 86400))
+        expiry_hours = max(1, expiry_seconds // 3600)
+        raw_activation_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_activation_token.encode("utf-8")).hexdigest()
+        now = datetime.now(timezone.utc)
+        activation_id = str(uuid.uuid4())
+        db.account_activations.insert_one(
+            {
+                "_id": activation_id,
+                "user_id": str(created["_id"]),
+                "token_hash": token_hash,
+                "expires_at": now + timedelta(seconds=expiry_seconds),
+                "used_at": None,
+                "created_at": now,
+            }
+        )
+
+        base_url = current_app.config.get("APP_BASE_URL", "").strip().rstrip("/")
+        if not base_url and has_request_context():
+            base_url = request.url_root.rstrip("/")
+        if not base_url:
+            base_url = "http://127.0.0.1:5000"
+        activation_url = f"{base_url}/activate-account?token={raw_activation_token}"
+
+        role_labels = {
+            "team_leader": "Team Leader",
+            "organisation_admin": "Organisation Admin",
+            "organisation_user": "User",
+        }
+        role_label = role_labels.get(role, "User")
+
+        login_url = f"{base_url}/login"
+        try:
+            EmailService.send_account_activation_email(
+                to_email=canonical_email,
+                name=clean_name,
+                username=clean_username,
+                temporary_password=plain_temp_pw,
+                role_label=role_label,
+                organisation_name=org["organisation_name"],
+                login_url=login_url,
+                activation_url=activation_url,
+                expiry_hours=expiry_hours,
+            )
+        except EmailDeliveryError as exc:
+            db.account_activations.delete_one({"_id": activation_id})
+            db.users.delete_one({"_id": created["_id"]})
+            AuditService.record_event(
+                actor=admin_user,
+                action="org_user_creation_email_failed",
+                outcome="failure",
+                target_user_id=str(created["_id"]),
+                metadata={"organisation_id": org_id, "role": role},
+            )
+            raise OrgError(
+                "Unable to deliver activation email to the provided address. Account was not created.",
+                status_code=503,
+            ) from exc
+
         return (
             serialize_user(
                 created,

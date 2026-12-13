@@ -52,7 +52,8 @@
     </svg>
   </a>
 
-  <section class="panel panel-glass panel-team panel-team-compact" id="dashboard-team-panel" data-is-org="{{ '1' if user.organisation_id else '0' }}">
+  {% if user.organisation_id %}
+  <section class="panel panel-glass panel-team panel-team-compact" id="dashboard-team-panel" data-is-org="1">
     <div class="panel-header panel-header-clean">
       <div class="panel-title-wrap">
         <span class="panel-title-icon panel-title-icon-mint" aria-hidden="true">
@@ -64,16 +65,10 @@
           {% if user.team_name %}Team Members &mdash; {{ user.team_name }}{% else %}Team Members{% endif %}
         </h2>
       </div>
-      {% if user.organisation_id %}
-        <span class="badge badge-success" id="dashboard-team-count">{{ team_members | length }} {{ 'member' if (team_members | length) == 1 else 'members' }}</span>
-      {% else %}
-        <span class="badge badge-neutral" id="dashboard-team-count">Personal</span>
-      {% endif %}
+      <span class="badge badge-success" id="dashboard-team-count">{{ team_members | length }} {{ 'member' if (team_members | length) == 1 else 'members' }}</span>
     </div>
     <div class="panel-body team-panel-body">
-      {% if not user.organisation_id %}
-        <div class="team-empty-note">Personal workspace &mdash; join or create an organisation to collaborate with team members.</div>
-      {% elif team_members %}
+      {% if team_members %}
         <div id="dashboard-team-grid" class="team-members-grid">
           {% for member in team_members %}
           <div class="team-member-chip">
@@ -93,6 +88,52 @@
       {% endif %}
     </div>
   </section>
+  {% else %}
+  <section class="panel panel-glass panel-team panel-team-compact" id="dashboard-shared-history-panel">
+    <div class="panel-header panel-header-clean">
+      <div class="panel-title-wrap">
+        <span class="panel-title-icon panel-title-icon-mint" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+            <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+          </svg>
+        </span>
+        <h2 class="panel-title">Shared Document History</h2>
+      </div>
+      <span class="badge badge-info">{{ shared_history | length }} {{ 'share' if (shared_history | length) == 1 else 'shares' }}</span>
+    </div>
+    <div class="team-panel-body" style="padding:0;">
+      {% if shared_history %}
+      <div class="table-responsive" style="max-height:110px;overflow-y:auto;">
+        <table class="data-table data-table-clean" style="font-size:0.78rem;">
+          <thead>
+            <tr>
+              <th>From</th>
+              <th>To</th>
+              <th>Document</th>
+              <th>Date</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in shared_history %}
+            <tr>
+              <td>{{ item.from_email }}</td>
+              <td>{{ item.to_email }}</td>
+              <td><strong>{{ item.document_name }}</strong></td>
+              <td class="mono">{{ item.date }}</td>
+              <td class="mono">{{ item.time }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="team-empty-note" style="padding:0.9rem 1rem;">No shared document history yet.</div>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
 </section>
 
 <div class="grid-two">

@@ -60,21 +60,27 @@ def admin_dashboard_page():
         verification = AuditService.verify_chain() if is_super else None
         orgs = OrgService.list_organisations() if is_super else []
 
-    doc_stats = (
-        {"owned_count": 0, "shared_with_me_count": 0}
-        if (is_super and not user.get("organisation_id"))
-        else {
-            "owned_count": len(DocumentService.list_owned_documents(user)),
+    if is_super and not user.get("organisation_id"):
+        owned_docs = []
+        doc_stats = {"owned_count": 0, "shared_with_me_count": 0}
+    else:
+        owned_docs = DocumentService.list_owned_documents(user)
+        doc_stats = {
+            "owned_count": len(owned_docs),
             "shared_with_me_count": len(DocumentService.list_shared_with_user(user)),
         }
-    )
 
+    org_info = overview.get("organisation")
     return render_template(
         "admin.html",
-        user=serialize_user(user),
+        user=serialize_user(
+            user,
+            organisation_name=org_info.get("organisation_name") if org_info else None,
+        ),
         is_super_admin=is_super,
         overview=overview,
         doc_stats=doc_stats,
+        recent_uploads=owned_docs,
         members=members,
         teams=teams,
         password_requests=pw_requests,
@@ -216,7 +222,7 @@ def admin_create_member():
     return (
         jsonify(
             {
-                "message": "Organisational account created. Save the temporary credentials now.",
+                "message": "Account created and activation email sent to the user.",
                 "member": member,
                 "temporary_credentials": {
                     "username": member["username"],

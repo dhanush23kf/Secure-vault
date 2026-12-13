@@ -17,19 +17,86 @@
   var teamSection = document.getElementById("team-members-section");
   var teamHeading = document.getElementById("team-members-heading");
   var teamTbody = document.getElementById("team-members-tbody");
+  var teamFilterInput = document.getElementById("team-member-filter");
+  var shareAllTeamBtn = document.getElementById("share-all-team-btn");
+  var revokeAllSharesBtn = document.getElementById("revoke-all-shares-btn");
+  var clearFormBtn = document.getElementById("clear-share-form-btn");
+  var activeCountBadge = document.getElementById("share-active-count-badge");
+  var countShareAll = document.getElementById("count-share-all");
+  var countShareActive = document.getElementById("count-share-active");
+  var countShareRevoked = document.getElementById("count-share-revoked");
+  var filterButtons = document.querySelectorAll("[data-share-filter]");
+  var permChoiceButtons = document.querySelectorAll("[data-perm-choice]");
+  var manageModal = document.getElementById("manage-access-modal");
+  var closeManageBtn = document.getElementById("close-manage-modal");
+  var manageDocNameLabel = document.getElementById("manage-modal-doc-name");
+  var manageFeedback = document.getElementById("manage-feedback");
+  var openManageFromShareBtn = document.getElementById("open-manage-from-share-btn");
+  var backToShareBtn = document.getElementById("back-to-share-btn");
+  var shareHeaderActiveCount = document.getElementById("share-header-active-count");
 
   var searchTimer = null;
+  var currentShareFilter = "all";
+  var latestShares = [];
+  var latestUnsharedColleagues = [];
 
   function showShareFeedback(msg, isError) {
-    if (!shareFeedback) return;
-    shareFeedback.className = isError ? "alert alert-error" : "alert alert-success";
-    shareFeedback.textContent = msg;
-    shareFeedback.style.display = "block";
+    var target = (manageModal && manageModal.classList.contains("open") && manageFeedback)
+      ? manageFeedback
+      : shareFeedback;
+    if (!target) return;
+    target.className = isError ? "alert alert-error" : "alert alert-success";
+    target.textContent = msg;
+    target.style.display = "block";
   }
 
-  function renderTeamMembers(docId, colleagueData, activeRecipientIds) {
+  function syncPermPills(value) {
+    permChoiceButtons.forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-perm-choice") === value);
+    });
+  }
+
+  permChoiceButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var val = btn.getAttribute("data-perm-choice") || "view";
+      if (permissionSelect) permissionSelect.value = val;
+      syncPermPills(val);
+    });
+  });
+
+  if (permissionSelect) {
+    permissionSelect.addEventListener("change", function () {
+      syncPermPills(permissionSelect.value);
+    });
+  }
+
+  if (clearFormBtn) {
+    clearFormBtn.addEventListener("click", function () {
+      if (searchInput) searchInput.value = "";
+      if (recipientIdInput) recipientIdInput.value = "";
+      if (searchDropdown) searchDropdown.style.display = "none";
+      if (permissionSelect) permissionSelect.value = "view";
+      syncPermPills("view");
+    });
+  }
+
+  function applyTeamFilter() {
+    if (!teamTbody || !teamFilterInput) return;
+    var q = teamFilterInput.value.trim().toLowerCase();
+    teamTbody.querySelectorAll("tr[data-team-member-search]").forEach(function (row) {
+      var text = row.getAttribute("data-team-member-search") || "";
+      row.style.display = (!q || text.indexOf(q) !== -1) ? "" : "none";
+    });
+  }
+
+  if (teamFilterInput) {
+    teamFilterInput.addEventListener("input", applyTeamFilter);
+  }
+
+  function renderTeamMembers(docId, colleagueData, activeShareByRecipient) {
     if (!teamSection || !teamTbody) return;
     teamTbody.textContent = "";
+    latestUnsharedColleagues = [];
 
     var teamMembers = colleagueData.team_members || [];
     var orgMembers = colleagueData.org_members || [];
@@ -37,6 +104,7 @@
 
     if (allColleagues.length === 0) {
       teamSection.style.display = "none";
+      if (shareAllTeamBtn) shareAllTeamBtn.style.display = "none";
       return;
     }
 
@@ -48,7 +116,17 @@
     teamSection.style.display = "block";
 
     allColleagues.forEach(function (member) {
+      var currentPerm = activeShareByRecipient[member.id] || "";
+      var alreadyShared = Boolean(currentPerm);
+      if (!alreadyShared) {
+        latestUnsharedColleagues.push(member);
+      }
+
       var tr = document.createElement("tr");
+      tr.setAttribute(
+        "data-team-member-search",
+        [member.name, member.username, member.email, member.team_name].filter(Boolean).join(" ").toLowerCase()
+      );
 
       var tdInfo = document.createElement("td");
       var nameEl = document.createElement("strong");
@@ -70,14 +148,11 @@
       tdInfo.appendChild(subEl);
       tr.appendChild(tdInfo);
 
-      var alreadyShared = activeRecipientIds.indexOf(member.id) !== -1;
-
       var tdPerm = document.createElement("td");
       var permSel = document.createElement("select");
       permSel.className = "form-control";
       permSel.style.padding = "0.25rem 0.45rem";
       permSel.style.fontSize = "0.82rem";
-      permSel.disabled = alreadyShared;
       [
         { value: "view", label: "View only" },
         { value: "download", label: "Download" }
@@ -85,40 +160,271 @@
         var opt = document.createElement("option");
         opt.value = optInfo.value;
         opt.textContent = optInfo.label;
+        if (alreadyShared && currentPerm === optInfo.value) {
+          opt.selected = true;
+        }
         permSel.appendChild(opt);
       });
       tdPerm.appendChild(permSel);
       tr.appendChild(tdPerm);
 
       var tdAct = document.createElement("td");
-      var grantBtn = document.createElement("button");
-      grantBtn.type = "button";
-      grantBtn.className = alreadyShared ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm";
-      grantBtn.textContent = alreadyShared ? "Shared" : "Grant";
-      grantBtn.disabled = alreadyShared;
-      grantBtn.addEventListener("click", async function () {
-        grantBtn.disabled = true;
+      var actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = alreadyShared ? "btn btn-secondary btn-sm" : "btn btn-primary btn-sm";
+      actionBtn.textContent = alreadyShared ? "Save" : "Share";
+      actionBtn.addEventListener("click", async function () {
+        actionBtn.disabled = true;
         try {
-          await window.TrustVault.apiFetch("/api/documents/" + encodeURIComponent(docId) + "/shares", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              recipient_id: member.id,
-              permission: permSel.value
-            })
-          });
-          showShareFeedback("Access granted to " + member.name + " (" + permSel.value + ").", false);
-          window.TrustVault.showToast("Document shared with " + member.name + ".", "success");
+          if (alreadyShared) {
+            await window.TrustVault.apiFetch(
+              "/api/documents/" + encodeURIComponent(docId) + "/shares/" + encodeURIComponent(member.id),
+              {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ permission: permSel.value })
+              }
+            );
+            showShareFeedback("Saved " + member.name + " permission (" + permSel.value + ").", false);
+            window.TrustVault.showToast("Permission saved for " + member.name + ".", "success");
+          } else {
+            await window.TrustVault.apiFetch("/api/documents/" + encodeURIComponent(docId) + "/shares", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                recipient_id: member.id,
+                permission: permSel.value
+              })
+            });
+            showShareFeedback("Shared with " + member.name + " (" + permSel.value + ").", false);
+            window.TrustVault.showToast("Document shared with " + member.name + ".", "success");
+          }
           await refreshShares(docId);
         } catch (err) {
           showShareFeedback(err.message, true);
-          grantBtn.disabled = false;
+          actionBtn.disabled = false;
         }
       });
-      tdAct.appendChild(grantBtn);
+      tdAct.appendChild(actionBtn);
       tr.appendChild(tdAct);
 
       teamTbody.appendChild(tr);
+    });
+
+    if (shareAllTeamBtn) {
+      shareAllTeamBtn.style.display = latestUnsharedColleagues.length > 0 ? "inline-flex" : "none";
+      shareAllTeamBtn.disabled = false;
+    }
+    applyTeamFilter();
+  }
+
+  function renderSharesTable(docId, shares) {
+    if (!sharesTbody) return;
+    sharesTbody.textContent = "";
+
+    var activeShares = shares.filter(function (s) { return s.active; });
+    var revokedShares = shares.filter(function (s) { return !s.active; });
+
+    if (activeCountBadge) activeCountBadge.textContent = activeShares.length + " Active";
+    if (shareHeaderActiveCount) shareHeaderActiveCount.textContent = String(activeShares.length);
+    if (countShareAll) countShareAll.textContent = String(shares.length);
+    if (countShareActive) countShareActive.textContent = String(activeShares.length);
+    if (countShareRevoked) countShareRevoked.textContent = String(revokedShares.length);
+    if (revokeAllSharesBtn) {
+      revokeAllSharesBtn.style.display = activeShares.length > 0 ? "inline-flex" : "none";
+      revokeAllSharesBtn.disabled = false;
+    }
+
+    var filtered = shares;
+    if (currentShareFilter === "active") filtered = activeShares;
+    if (currentShareFilter === "revoked") filtered = revokedShares;
+
+    if (filtered.length === 0) {
+      var emptyRow = document.createElement("tr");
+      var td = document.createElement("td");
+      td.colSpan = 4;
+      td.textContent = shares.length === 0
+        ? "No sharing history for this document."
+        : ("No " + currentShareFilter + " shares found.");
+      td.style.color = "var(--text-muted)";
+      emptyRow.appendChild(td);
+      sharesTbody.appendChild(emptyRow);
+      return;
+    }
+
+    filtered.forEach(function (sh) {
+      var tr = document.createElement("tr");
+
+      var tdRec = document.createElement("td");
+      if (sh.recipient) {
+        var recName = document.createElement("strong");
+        recName.textContent = sh.recipient.name;
+        tdRec.appendChild(recName);
+        var recEmail = document.createElement("div");
+        recEmail.style.fontSize = "0.76rem";
+        recEmail.style.color = "var(--text-muted)";
+        recEmail.textContent = sh.recipient.email;
+        tdRec.appendChild(recEmail);
+      } else {
+        tdRec.textContent = sh.recipient_id;
+      }
+      tr.appendChild(tdRec);
+
+      var tdPerm = document.createElement("td");
+      if (sh.active) {
+        var sel = document.createElement("select");
+        sel.className = "form-control";
+        sel.style.padding = "0.25rem 0.45rem";
+        sel.style.fontSize = "0.82rem";
+        ["view", "download"].forEach(function (optVal) {
+          var opt = document.createElement("option");
+          opt.value = optVal;
+          opt.textContent = optVal;
+          if (sh.permission === optVal) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener("change", async function () {
+          try {
+            await window.TrustVault.apiFetch(
+              "/api/documents/" + encodeURIComponent(docId) + "/shares/" + encodeURIComponent(sh.recipient_id),
+              {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ permission: sel.value })
+              }
+            );
+            showShareFeedback("Permission updated to " + sel.value + ".", false);
+            window.TrustVault.showToast("Permission updated.", "success");
+          } catch (err) {
+            showShareFeedback(err.message, true);
+            await refreshShares(docId);
+          }
+        });
+        tdPerm.appendChild(sel);
+      } else {
+        tdPerm.textContent = sh.permission;
+      }
+      tr.appendChild(tdPerm);
+
+      var tdStatus = document.createElement("td");
+      var badge = document.createElement("span");
+      badge.className = sh.active ? "badge badge-success" : "badge badge-neutral";
+      badge.textContent = sh.active ? "Active" : "Revoked";
+      tdStatus.appendChild(badge);
+      tr.appendChild(tdStatus);
+
+      var tdManage = document.createElement("td");
+      if (sh.active) {
+        var revokeBtn = document.createElement("button");
+        revokeBtn.type = "button";
+        revokeBtn.className = "btn btn-danger btn-sm";
+        revokeBtn.textContent = "Revoke";
+        revokeBtn.addEventListener("click", async function () {
+          revokeBtn.disabled = true;
+          try {
+            await window.TrustVault.apiFetch(
+              "/api/documents/" + encodeURIComponent(docId) + "/shares/" + encodeURIComponent(sh.recipient_id),
+              { method: "DELETE" }
+            );
+            showShareFeedback("Access revoked immediately.", false);
+            window.TrustVault.showToast("Access revoked.", "success");
+            await refreshShares(docId);
+          } catch (err) {
+            showShareFeedback(err.message, true);
+            revokeBtn.disabled = false;
+          }
+        });
+        tdManage.appendChild(revokeBtn);
+      } else {
+        var regrantBtn = document.createElement("button");
+        regrantBtn.type = "button";
+        regrantBtn.className = "btn btn-secondary btn-sm";
+        regrantBtn.textContent = "Re-grant";
+        regrantBtn.addEventListener("click", async function () {
+          regrantBtn.disabled = true;
+          try {
+            await window.TrustVault.apiFetch(
+              "/api/documents/" + encodeURIComponent(docId) + "/shares",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  recipient_id: sh.recipient_id,
+                  permission: sh.permission || "view"
+                })
+              }
+            );
+            showShareFeedback("Access restored.", false);
+            window.TrustVault.showToast("Access re-granted.", "success");
+            await refreshShares(docId);
+          } catch (err) {
+            showShareFeedback(err.message, true);
+            regrantBtn.disabled = false;
+          }
+        });
+        tdManage.appendChild(regrantBtn);
+      }
+      tr.appendChild(tdManage);
+
+      sharesTbody.appendChild(tr);
+    });
+  }
+
+  filterButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      currentShareFilter = btn.getAttribute("data-share-filter") || "all";
+      filterButtons.forEach(function (other) {
+        other.classList.toggle("active", other === btn);
+      });
+      if (docIdInput && docIdInput.value) {
+        renderSharesTable(docIdInput.value, latestShares);
+      }
+    });
+  });
+
+  if (shareAllTeamBtn) {
+    shareAllTeamBtn.addEventListener("click", async function () {
+      var docId = docIdInput ? docIdInput.value : "";
+      if (!docId || latestUnsharedColleagues.length === 0) return;
+      shareAllTeamBtn.disabled = true;
+      try {
+        await Promise.all(latestUnsharedColleagues.map(function (member) {
+          return window.TrustVault.apiFetch("/api/documents/" + encodeURIComponent(docId) + "/shares", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ recipient_id: member.id, permission: "view" })
+          });
+        }));
+        showShareFeedback("View access granted to all listed colleagues.", false);
+        window.TrustVault.showToast("Shared with all colleagues.", "success");
+        await refreshShares(docId);
+      } catch (err) {
+        showShareFeedback(err.message, true);
+        shareAllTeamBtn.disabled = false;
+      }
+    });
+  }
+
+  if (revokeAllSharesBtn) {
+    revokeAllSharesBtn.addEventListener("click", async function () {
+      var docId = docIdInput ? docIdInput.value : "";
+      var activeShares = latestShares.filter(function (s) { return s.active; });
+      if (!docId || activeShares.length === 0) return;
+      revokeAllSharesBtn.disabled = true;
+      try {
+        await Promise.all(activeShares.map(function (sh) {
+          return window.TrustVault.apiFetch(
+            "/api/documents/" + encodeURIComponent(docId) + "/shares/" + encodeURIComponent(sh.recipient_id),
+            { method: "DELETE" }
+          );
+        }));
+        showShareFeedback("All active shares revoked immediately.", false);
+        window.TrustVault.showToast("Revoked all active shares.", "success");
+        await refreshShares(docId);
+      } catch (err) {
+        showShareFeedback(err.message, true);
+        revokeAllSharesBtn.disabled = false;
+      }
     });
   }
 
@@ -132,100 +438,14 @@
       var res = results[0];
       var colleagueData = results[1] || {};
       var shares = res.shares || [];
-      var activeRecipientIds = shares.filter(function (s) { return s.active; }).map(function (s) { return s.recipient_id; });
-
-      renderTeamMembers(docId, colleagueData, activeRecipientIds);
-
-      if (shares.length === 0) {
-        var emptyRow = document.createElement("tr");
-        var td = document.createElement("td");
-        td.colSpan = 4;
-        td.textContent = "No sharing history for this document.";
-        td.style.color = "var(--text-muted)";
-        emptyRow.appendChild(td);
-        sharesTbody.appendChild(emptyRow);
-        return;
-      }
-
-      shares.forEach(function (sh) {
-        var tr = document.createElement("tr");
-
-        var tdRec = document.createElement("td");
-        tdRec.textContent = sh.recipient ? (sh.recipient.name + " (" + sh.recipient.email + ")") : sh.recipient_id;
-        tr.appendChild(tdRec);
-
-        var tdPerm = document.createElement("td");
-        if (sh.active) {
-          var sel = document.createElement("select");
-          sel.className = "form-control";
-          sel.style.padding = "0.25rem 0.45rem";
-          sel.style.fontSize = "0.82rem";
-          ["view", "download"].forEach(function (optVal) {
-            var opt = document.createElement("option");
-            opt.value = optVal;
-            opt.textContent = optVal;
-            if (sh.permission === optVal) opt.selected = true;
-            sel.appendChild(opt);
-          });
-          sel.addEventListener("change", async function () {
-            try {
-              await window.TrustVault.apiFetch(
-                "/api/documents/" + encodeURIComponent(docId) + "/shares/" + encodeURIComponent(sh.recipient_id),
-                {
-                  method: "PATCH",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ permission: sel.value })
-                }
-              );
-              showShareFeedback("Permission updated to " + sel.value + ".", false);
-              window.TrustVault.showToast("Permission updated.", "success");
-            } catch (err) {
-              showShareFeedback(err.message, true);
-              await refreshShares(docId);
-            }
-          });
-          tdPerm.appendChild(sel);
-        } else {
-          tdPerm.textContent = sh.permission;
-        }
-        tr.appendChild(tdPerm);
-
-        var tdStatus = document.createElement("td");
-        var badge = document.createElement("span");
-        badge.className = sh.active ? "badge badge-success" : "badge badge-neutral";
-        badge.textContent = sh.active ? "Active" : "Revoked";
-        tdStatus.appendChild(badge);
-        tr.appendChild(tdStatus);
-
-        var tdManage = document.createElement("td");
-        if (sh.active) {
-          var revokeBtn = document.createElement("button");
-          revokeBtn.type = "button";
-          revokeBtn.className = "btn btn-danger btn-sm";
-          revokeBtn.textContent = "Revoke";
-          revokeBtn.addEventListener("click", async function () {
-            revokeBtn.disabled = true;
-            try {
-              await window.TrustVault.apiFetch(
-                "/api/documents/" + encodeURIComponent(docId) + "/shares/" + encodeURIComponent(sh.recipient_id),
-                { method: "DELETE" }
-              );
-              showShareFeedback("Access revoked immediately.", false);
-              window.TrustVault.showToast("Access revoked.", "success");
-              await refreshShares(docId);
-            } catch (err) {
-              showShareFeedback(err.message, true);
-              revokeBtn.disabled = false;
-            }
-          });
-          tdManage.appendChild(revokeBtn);
-        } else {
-          tdManage.textContent = "—";
-        }
-        tr.appendChild(tdManage);
-
-        sharesTbody.appendChild(tr);
+      latestShares = shares;
+      var activeShareByRecipient = {};
+      shares.forEach(function (s) {
+        if (s.active) activeShareByRecipient[s.recipient_id] = s.permission || "view";
       });
+
+      renderTeamMembers(docId, colleagueData, activeShareByRecipient);
+      renderSharesTable(docId, shares);
     } catch (err) {
       showShareFeedback(err.message, true);
     }
@@ -235,20 +455,66 @@
     btn.addEventListener("click", async function () {
       var docId = btn.getAttribute("data-doc-id");
       var docName = btn.getAttribute("data-doc-name") || "";
-      docIdInput.value = docId;
-      docNameLabel.textContent = docName;
-      searchInput.value = "";
-      recipientIdInput.value = "";
-      searchDropdown.style.display = "none";
+      if (docIdInput) docIdInput.value = docId;
+      if (docNameLabel) docNameLabel.textContent = docName;
+      if (searchInput) searchInput.value = "";
+      if (recipientIdInput) recipientIdInput.value = "";
+      if (searchDropdown) searchDropdown.style.display = "none";
+      if (teamFilterInput) teamFilterInput.value = "";
+      currentShareFilter = "all";
+      filterButtons.forEach(function (other) {
+        other.classList.toggle("active", other.getAttribute("data-share-filter") === "all");
+      });
+      if (permissionSelect) {
+        permissionSelect.value = "view";
+        syncPermPills("view");
+      }
       if (shareFeedback) shareFeedback.style.display = "none";
+      if (manageFeedback) manageFeedback.style.display = "none";
+      if (manageModal) manageModal.classList.remove("open");
       modal.classList.add("open");
       await refreshShares(docId);
     });
   });
 
+  if (openManageFromShareBtn && manageModal) {
+    openManageFromShareBtn.addEventListener("click", async function () {
+      var docId = docIdInput ? docIdInput.value : "";
+      var docName = docNameLabel ? docNameLabel.textContent : "";
+      if (manageDocNameLabel) manageDocNameLabel.textContent = docName;
+      currentShareFilter = "all";
+      filterButtons.forEach(function (other) {
+        other.classList.toggle("active", other.getAttribute("data-share-filter") === "all");
+      });
+      if (shareFeedback) shareFeedback.style.display = "none";
+      if (manageFeedback) manageFeedback.style.display = "none";
+      modal.classList.remove("open");
+      manageModal.classList.add("open");
+      if (docId) await refreshShares(docId);
+    });
+  }
+
+  if (backToShareBtn && manageModal) {
+    backToShareBtn.addEventListener("click", async function () {
+      var docId = docIdInput ? docIdInput.value : "";
+      if (shareFeedback) shareFeedback.style.display = "none";
+      if (manageFeedback) manageFeedback.style.display = "none";
+      manageModal.classList.remove("open");
+      modal.classList.add("open");
+      if (docId) await refreshShares(docId);
+    });
+  }
+
   if (closeBtn) {
     closeBtn.addEventListener("click", function () {
       modal.classList.remove("open");
+      window.location.reload();
+    });
+  }
+
+  if (closeManageBtn && manageModal) {
+    closeManageBtn.addEventListener("click", function () {
+      manageModal.classList.remove("open");
       window.location.reload();
     });
   }

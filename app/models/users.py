@@ -11,6 +11,7 @@ SUPER_ADMIN_ROLES = {"admin", "super_admin"}
 ALL_ACCOUNT_TYPES = {
     "individual_user",
     "organisation_user",
+    "team_leader",
     "organisation_admin",
     "super_admin",
 }
@@ -73,6 +74,8 @@ def new_user_doc(
             resolved_account_type = "super_admin"
         elif role == "organisation_admin":
             resolved_account_type = "organisation_admin"
+        elif role == "team_leader":
+            resolved_account_type = "team_leader"
         elif role == "organisation_user":
             resolved_account_type = "organisation_user"
         else:

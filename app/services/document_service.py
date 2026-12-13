@@ -346,6 +346,119 @@ class DocumentService:
         return doc, _guarded_stream()
 
     @staticmethod
+    def rename_document(
+        *,
+        user: dict[str, Any],
+        document_id: str,
+        new_filename: str,
+    ) -> dict[str, Any]:
+        """Owner-only document rename preserving the original validated extension."""
+        doc = PermissionService.get_active_document(document_id)
+        if doc is None:
+            AuditService.record_denied_access(
+                actor=user,
+                action="rename",
+                document_id=document_id,
+                reason="Document not found or already deleted.",
+            )
+            raise DocumentAccessError("Document not found.", status_code=404)
+
+        if not PermissionService.can_manage_document(user=user, document=doc):
+            perm = PermissionService.resolve_effective_permission(user=user, document=doc)
+            AuditService.record_denied_access(
+                actor=user,
+                action="rename",
+                document_id=document_id,
+                reason="Only the document owner can rename a document.",
+            )
+            if perm in {"view", "download"}:
+                raise DocumentAccessError(
+                    "Forbidden: only the document owner can rename this document.",
+                    status_code=403,
+                )
+            raise DocumentAccessError("Document not found.", status_code=404)
+
+        raw = (new_filename or "").strip()
+        if not raw:
+            raise FileValidationError("Document name cannot be empty.")
+        if any(ch in raw for ch in ("/", "\\", "\x00", "<", ">", '"')) or ".." in raw:
+            raise FileValidationError("Document name contains invalid characters.")
+
+        ext = str(doc.get("extension") or "").strip().lower().lstrip(".")
+        if ext:
+            suffix = f".{ext}"
+            if raw.lower().endswith(suffix):
+                base = raw[: -len(suffix)].strip()
+            else:
+                base = raw
+            if not base:
+                raise FileValidationError("Document name cannot be empty.")
+            clean_filename = f"{base}{suffix}"
+        else:
+            clean_filename = raw
+
+        if len(clean_filename) > 180:
+            raise FileValidationError("Document name must be 180 characters or fewer.")
+
+        from werkzeug.utils import secure_filename
+
+        safe_download = secure_filename(clean_filename)
+        if not safe_download:
+            safe_download = f"document.{ext}" if ext else "document"
+        elif ext and not safe_download.lower().endswith(f".{ext}"):
+            safe_download = f"{safe_download}.{ext}"
+
+        db = get_db()
+        old_filename = doc["filename"]
+        old_sanitized = doc.get("sanitized_filename", old_filename)
+
+        def _update_name(session: Any | None) -> dict[str, Any]:
+            res = db.documents.update_one(
+                {"_id": document_id, "owner_id": str(user["_id"]), "deleted_at": None},
+                {
+                    "$set": {
+                        "filename": clean_filename,
+                        "sanitized_filename": safe_download,
+                    }
+                },
+                session=session,
+            )
+            if res.matched_count != 1:
+                raise DocumentAccessError("Document not found.", status_code=404)
+            updated = db.documents.find_one({"_id": document_id}, session=session)
+            return updated or {**doc, "filename": clean_filename, "sanitized_filename": safe_download}
+
+        def _audit(updated_doc: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "actor": user,
+                "action": "rename",
+                "outcome": "success",
+                "document_id": str(updated_doc["_id"]),
+                "metadata": {
+                    "old_filename": old_filename,
+                    "new_filename": clean_filename,
+                },
+            }
+
+        def _rollback(_updated_doc: dict[str, Any]) -> None:
+            db.documents.update_one(
+                {"_id": document_id},
+                {
+                    "$set": {
+                        "filename": old_filename,
+                        "sanitized_filename": old_sanitized,
+                    }
+                },
+            )
+
+        updated_doc = AuditService.execute_audited_operation(
+            business_fn=_update_name,
+            audit_builder=_audit,
+            rollback_fn=_rollback,
+        )
+        return serialize_document(updated_doc)
+
+    @staticmethod
     def delete_document(*, user: dict[str, Any], document_id: str) -> None:
         """Owner-only two-phase document deletion (soft-delete + share revocation + audit, then GridFS cleanup)."""
         doc = PermissionService.get_active_document(document_id)

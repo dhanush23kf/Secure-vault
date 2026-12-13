@@ -206,6 +206,53 @@
     });
   }
 
+  function wireLivePasswordMatch(pwId, confirmId) {
+    var pwEl = document.getElementById(pwId);
+    var confirmEl = document.getElementById(confirmId);
+    if (!pwEl || !confirmEl) return;
+
+    var formGroup = confirmEl.closest(".form-group") || confirmEl.parentNode;
+    var hint = document.createElement("div");
+    hint.className = "live-hint";
+    hint.setAttribute("aria-live", "polite");
+    hint.style.display = "none";
+    formGroup.appendChild(hint);
+
+    function checkMatch() {
+      var p1 = pwEl.value || "";
+      var p2 = confirmEl.value || "";
+      if (!p2) {
+        confirmEl.classList.remove("is-invalid", "is-valid");
+        hint.style.display = "none";
+        return;
+      }
+      if (p1 !== p2) {
+        confirmEl.classList.add("is-invalid");
+        confirmEl.classList.remove("is-valid");
+        hint.className = "live-hint live-hint-error";
+        hint.textContent = "Passwords do not match.";
+        hint.style.display = "block";
+      } else {
+        confirmEl.classList.remove("is-invalid");
+        confirmEl.classList.add("is-valid");
+        hint.className = "live-hint live-hint-ok";
+        hint.textContent = "Passwords match.";
+        hint.style.display = "block";
+      }
+    }
+
+    confirmEl.addEventListener("input", checkMatch);
+    pwEl.addEventListener("input", function () {
+      if (confirmEl.value) checkMatch();
+    });
+  }
+
+  wireLivePasswordMatch("reg-password", "reg-confirm-password");
+  wireLivePasswordMatch("adm-password", "adm-confirm");
+  wireLivePasswordMatch("rec-new-pw", "rec-confirm-pw");
+  wireLivePasswordMatch("activate-new-pw", "activate-confirm-pw");
+  wireLivePasswordMatch("new-password", "confirm-password");
+
   function validateStrongPassword(pw, confirmPw) {
     var errors = [];
     if (pw.length < 10) errors.push("Password must be at least 10 characters.");
@@ -287,139 +334,72 @@
     });
   }
 
-  // Forgot Password / Recovery Flows
-  var recoveryRoot = document.querySelector("[data-recovery-mode]");
-  if (recoveryRoot) {
-    var recTabs = {
-      personal: { btn: document.getElementById("rec-tab-personal"), panel: document.getElementById("rec-panel-personal") },
-      organisation: { btn: document.getElementById("rec-tab-org"), panel: document.getElementById("rec-panel-org") },
-      admin: { btn: document.getElementById("rec-tab-admin"), panel: document.getElementById("rec-panel-admin") }
-    };
-
-    function switchRecovery(mode) {
-      var target = recTabs[mode] ? mode : "personal";
-      Object.keys(recTabs).forEach(function (k) {
-        recTabs[k].btn.classList.toggle("active", k === target);
-        recTabs[k].panel.style.display = k === target ? "block" : "none";
-      });
+  // Smart Forgot Password (Automatic Backend Role Detection)
+  var pForgotForm = document.getElementById("personal-forgot-form");
+  var pResetConfirmForm = document.getElementById("personal-reset-confirm-form");
+  if (pForgotForm) {
+    pForgotForm.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var btn = document.getElementById("rec-send-otp-btn");
+      setButtonLoading(btn, true);
       hideAlert("recovery-feedback");
-    }
-
-    switchRecovery(recoveryRoot.getAttribute("data-recovery-mode"));
-    Object.keys(recTabs).forEach(function (k) {
-      recTabs[k].btn.addEventListener("click", function () { switchRecovery(k); });
+      try {
+        var res = await fetch("/api/auth/forgot-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken() },
+          body: JSON.stringify({ email: document.getElementById("rec-email").value })
+        });
+        var data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Unable to send code.");
+        showAlert("recovery-feedback", data.message, "success");
+        if (pResetConfirmForm) pResetConfirmForm.style.display = "block";
+      } catch (err) {
+        showAlert("recovery-feedback", err.message, "error");
+      } finally {
+        setButtonLoading(btn, false);
+      }
     });
+  }
 
-    var pForgotForm = document.getElementById("personal-forgot-form");
-    var pResetConfirmForm = document.getElementById("personal-reset-confirm-form");
-    if (pForgotForm) {
-      pForgotForm.addEventListener("submit", async function (e) {
-        e.preventDefault();
-        var btn = document.getElementById("rec-send-otp-btn");
-        setButtonLoading(btn, true);
-        hideAlert("recovery-feedback");
-        try {
-          var res = await fetch("/api/auth/forgot-password", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken() },
-            body: JSON.stringify({ email: document.getElementById("rec-email").value })
-          });
-          var data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Unable to send code.");
-          showAlert("recovery-feedback", data.message, "success");
-          pResetConfirmForm.style.display = "block";
-        } catch (err) {
-          showAlert("recovery-feedback", err.message, "error");
-        } finally {
-          setButtonLoading(btn, false);
-        }
-      });
-    }
+  if (pResetConfirmForm) {
+    pResetConfirmForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      submitJsonAuth(
+        "/api/auth/reset-password",
+        {
+          email: document.getElementById("rec-email").value,
+          otp: document.getElementById("rec-otp").value,
+          new_password: document.getElementById("rec-new-pw").value,
+          confirm_password: document.getElementById("rec-confirm-pw").value
+        },
+        document.getElementById("rec-confirm-btn"),
+        "recovery-feedback"
+      );
+    });
+  }
 
-    if (pResetConfirmForm) {
-      pResetConfirmForm.addEventListener("submit", function (e) {
-        e.preventDefault();
-        submitJsonAuth(
-          "/api/auth/reset-password",
-          {
-            email: document.getElementById("rec-email").value,
-            otp: document.getElementById("rec-otp").value,
-            new_password: document.getElementById("rec-new-pw").value,
-            confirm_password: document.getElementById("rec-confirm-pw").value
-          },
-          document.getElementById("rec-confirm-btn"),
-          "recovery-feedback"
-        );
-      });
-    }
-
-    var orgAssistForm = document.getElementById("org-assist-form");
-    if (orgAssistForm) {
-      orgAssistForm.addEventListener("submit", async function (e) {
-        e.preventDefault();
-        var btn = document.getElementById("org-assist-btn");
-        setButtonLoading(btn, true);
-        try {
-          var res = await fetch("/api/auth/org-forgot-password", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken() },
-            body: JSON.stringify({
-              username: document.getElementById("org-rec-username").value,
-              reason: document.getElementById("org-rec-reason").value
-            })
-          });
-          var data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Request failed.");
-          showAlert("recovery-feedback", data.message, "success");
-        } catch (err) {
-          showAlert("recovery-feedback", err.message, "error");
-        } finally {
-          setButtonLoading(btn, false);
-        }
-      });
-    }
-
-    var admForgotForm = document.getElementById("admin-forgot-form");
-    var admRecoverForm = document.getElementById("admin-recover-form");
-    if (admForgotForm) {
-      admForgotForm.addEventListener("submit", async function (e) {
-        e.preventDefault();
-        var btn = document.getElementById("adm-send-otp-btn");
-        setButtonLoading(btn, true);
-        hideAlert("recovery-feedback");
-        try {
-          var res = await fetch("/api/auth/admin-forgot-password", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken() },
-            body: JSON.stringify({ email: document.getElementById("adm-rec-email").value })
-          });
-          var data = await res.json();
-          if (!res.ok) throw new Error(data.error || "Unable to send code.");
-          showAlert("recovery-feedback", data.message, "success");
-          if (admRecoverForm) admRecoverForm.style.display = "block";
-        } catch (err) {
-          showAlert("recovery-feedback", err.message, "error");
-        } finally {
-          setButtonLoading(btn, false);
-        }
-      });
-    }
-
-    if (admRecoverForm) {
-      admRecoverForm.addEventListener("submit", function (e) {
-        e.preventDefault();
-        submitJsonAuth(
-          "/api/auth/admin-recover",
-          {
-            email: document.getElementById("adm-rec-email").value,
-            otp: document.getElementById("adm-rec-otp").value,
-            new_password: document.getElementById("adm-rec-pw").value,
-            confirm_password: document.getElementById("adm-rec-confirm").value
-          },
-          document.getElementById("adm-rec-btn"),
-          "recovery-feedback"
-        );
-      });
-    }
+  // Invited Account Activation Form
+  var activateForm = document.getElementById("activate-account-form");
+  if (activateForm) {
+    activateForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var pw = document.getElementById("activate-new-pw").value;
+      var confirmPw = document.getElementById("activate-confirm-pw").value;
+      var errors = validateStrongPassword(pw, confirmPw);
+      if (errors.length > 0) {
+        showAlert("activate-feedback", errors.join(" "), "error");
+        return;
+      }
+      submitJsonAuth(
+        "/api/auth/activate-account",
+        {
+          token: document.getElementById("activate-token").value,
+          new_password: pw,
+          confirm_password: confirmPw
+        },
+        document.getElementById("activate-submit-btn"),
+        "activate-feedback"
+      );
+    });
   }
 })();

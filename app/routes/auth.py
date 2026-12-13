@@ -567,6 +567,35 @@ def logout_submit():
     return resp
 
 
+@auth_bp.get("/activate-account")
+def activate_account_page():
+    token = (request.args.get("token") or "").strip()
+    return render_template("activate_account.html", token=token)
+
+
+@auth_bp.post("/api/auth/activate-account")
+@csrf_protect
+def activate_account_submit():
+    payload = request.get_json(silent=True) or request.form or {}
+    token = (payload.get("token") or "").strip()
+    new_password = payload.get("new_password", "")
+    confirm_password = payload.get("confirm_password", "")
+    try:
+        AuthService.activate_invited_account(
+            token=token,
+            new_password=new_password,
+            confirm_password=confirm_password,
+        )
+    except ValidationError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify(
+        {
+            "message": "Your TrustVault account is now active. Please sign in with your new password.",
+            "redirect_to": url_for("auth_bp.login_page", reset="1"),
+        }
+    )
+
+
 @auth_bp.get("/api/auth/me")
 @login_required
 def auth_me():
