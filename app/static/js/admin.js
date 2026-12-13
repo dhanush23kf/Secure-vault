@@ -96,65 +96,125 @@
     });
   }
 
-  // Credentials modal
-  var credModal = document.getElementById("credentials-modal");
-  var closeCredBtn = document.getElementById("close-cred-modal");
-  var copyCredBtn = document.getElementById("copy-credentials-btn");
-  function openCredentialsModal(username, tempPassword) {
-    document.getElementById("issued-username").value = username;
-    document.getElementById("issued-password").value = tempPassword;
-    credModal.classList.add("open");
+  // Auto-mail permission modal & Create Organisational User
+  var autoMailModal = document.getElementById("automail-confirm-modal");
+  var autoMailText = document.getElementById("automail-confirm-text");
+  var autoMailYesBtn = document.getElementById("automail-yes-btn");
+  var autoMailNoBtn = document.getElementById("automail-no-btn");
+  var autoMailCancelBtn = document.getElementById("automail-cancel-btn");
+  var createMemberForm = document.getElementById("create-member-form");
+  var pendingMemberPayload = null;
+
+  async function submitMemberCreation(sendEmail) {
+    if (!pendingMemberPayload) return;
+    var btn = document.getElementById("create-member-btn");
+    var fb = document.getElementById("create-member-feedback");
+    if (autoMailYesBtn) autoMailYesBtn.disabled = true;
+    if (autoMailNoBtn) autoMailNoBtn.disabled = true;
+    if (btn) btn.disabled = true;
+
+    try {
+      var payload = Object.assign({}, pendingMemberPayload, { send_email: Boolean(sendEmail) });
+      var res = await window.TrustVault.apiFetch("/api/admin/members", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (autoMailModal) autoMailModal.classList.remove("open");
+      var successMsg = res.message || (
+        sendEmail
+          ? ("Account created! Credentials have been automatically mailed to " + payload.email + ".")
+          : ("Account created for " + payload.email + " without sending auto-mail.")
+      );
+      if (fb) {
+        fb.className = "alert alert-success";
+        fb.textContent = successMsg;
+        fb.style.display = "block";
+      }
+      window.TrustVault.showToast(successMsg, "success");
+      pendingMemberPayload = null;
+      if (createMemberForm) createMemberForm.reset();
+      setTimeout(function () {
+        window.location.hash = "members";
+        window.location.reload();
+      }, 900);
+    } catch (err) {
+      if (autoMailModal) autoMailModal.classList.remove("open");
+      if (fb) {
+        fb.className = "alert alert-error";
+        fb.textContent = err.message;
+        fb.style.display = "block";
+      }
+      window.TrustVault.showToast(err.message, "error");
+    } finally {
+      if (autoMailYesBtn) autoMailYesBtn.disabled = false;
+      if (autoMailNoBtn) autoMailNoBtn.disabled = false;
+      if (btn) btn.disabled = false;
+    }
   }
-  if (closeCredBtn) {
-    closeCredBtn.addEventListener("click", function () {
-      credModal.classList.remove("open");
-      window.location.hash = "members";
-      window.location.reload();
+
+  if (autoMailCancelBtn) {
+    autoMailCancelBtn.addEventListener("click", function () {
+      pendingMemberPayload = null;
+      if (autoMailModal) autoMailModal.classList.remove("open");
     });
   }
-  if (copyCredBtn) {
-    copyCredBtn.addEventListener("click", function () {
-      var text = "Username: " + document.getElementById("issued-username").value +
-        "\nTemporary Password: " + document.getElementById("issued-password").value;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(text);
-        window.TrustVault.showToast("Credentials copied to clipboard.", "success");
-      }
+  if (autoMailYesBtn) {
+    autoMailYesBtn.addEventListener("click", function () {
+      submitMemberCreation(true);
+    });
+  }
+  if (autoMailNoBtn) {
+    autoMailNoBtn.addEventListener("click", function () {
+      submitMemberCreation(false);
     });
   }
 
-  // Create Organisational User
-  var createMemberForm = document.getElementById("create-member-form");
   if (createMemberForm) {
     createMemberForm.addEventListener("submit", async function (e) {
       e.preventDefault();
       var btn = document.getElementById("create-member-btn");
       var fb = document.getElementById("create-member-feedback");
-      btn.disabled = true;
-      fb.style.display = "none";
+      if (fb) fb.style.display = "none";
+      if (btn) btn.disabled = true;
+
+      var orgSel = document.getElementById("cu-org");
+      var emailVal = document.getElementById("cu-email").value.trim();
+      var payload = {
+        name: document.getElementById("cu-name").value,
+        username: document.getElementById("cu-username").value,
+        email: emailVal,
+        organisation_id: orgSel ? (orgSel.value || null) : null,
+        team_id: document.getElementById("cu-team").value || null,
+        role: document.getElementById("cu-role").value,
+        temporary_password: document.getElementById("cu-temp-pw").value || null
+      };
+
       try {
-        var orgSel = document.getElementById("cu-org");
-        var res = await window.TrustVault.apiFetch("/api/admin/members", {
+        await window.TrustVault.apiFetch("/api/admin/members/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: document.getElementById("cu-name").value,
-            username: document.getElementById("cu-username").value,
-            email: document.getElementById("cu-email").value,
-            organisation_id: orgSel ? (orgSel.value || null) : null,
-            team_id: document.getElementById("cu-team").value || null,
-            role: document.getElementById("cu-role").value,
-            temporary_password: document.getElementById("cu-temp-pw").value || null
-          })
+          body: JSON.stringify(payload)
         });
-        window.TrustVault.showToast("Organisational user created.", "success");
-        openCredentialsModal(res.temporary_credentials.username, res.temporary_credentials.temporary_password);
+        pendingMemberPayload = payload;
+        if (autoMailText) {
+          autoMailText.textContent = "Do you want to automatically send the login credentials to " + emailVal + "?";
+        }
+        if (autoMailModal) {
+          autoMailModal.classList.add("open");
+        } else {
+          await submitMemberCreation(true);
+        }
       } catch (err) {
-        fb.className = "alert alert-error";
-        fb.textContent = err.message;
-        fb.style.display = "block";
+        pendingMemberPayload = null;
+        if (fb) {
+          fb.className = "alert alert-error";
+          fb.textContent = err.message;
+          fb.style.display = "block";
+        }
+        window.TrustVault.showToast(err.message, "error");
       } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
       }
     });
   }

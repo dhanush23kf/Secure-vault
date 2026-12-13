@@ -322,7 +322,8 @@ class OrgService:
         )
 
     @staticmethod
-    def create_org_member(
+    @staticmethod
+    def validate_org_member_input(
         *,
         admin_user: dict[str, Any],
         name: str,
@@ -332,8 +333,8 @@ class OrgService:
         temporary_password: str | None = None,
         role: str = "organisation_user",
         organisation_id: str | None = None,
-    ) -> tuple[dict[str, Any], str]:
-        """Create an organisational user bound strictly to the admin's organisation."""
+    ) -> dict[str, Any]:
+        """Validate all inputs and uniqueness constraints for creating an org member."""
         org_id = _resolve_admin_scope_org_id(admin_user, organisation_id)
         db = get_db()
         org = db.organisations.find_one({"_id": org_id, "status": "active"})
@@ -383,6 +384,51 @@ class OrgService:
             if pw_errors:
                 raise OrgError(" ".join(pw_errors))
 
+        return {
+            "org_id": org_id,
+            "org": org,
+            "clean_name": clean_name,
+            "clean_username": clean_username,
+            "canonical_email": canonical_email,
+            "clean_team_id": clean_team_id,
+            "team_name": team_name,
+            "plain_temp_pw": plain_temp_pw,
+        }
+
+    @staticmethod
+    def create_org_member(
+        *,
+        admin_user: dict[str, Any],
+        name: str,
+        username: str,
+        email: str,
+        team_id: str | None = None,
+        temporary_password: str | None = None,
+        role: str = "organisation_user",
+        organisation_id: str | None = None,
+        send_email: bool = True,
+    ) -> tuple[dict[str, Any], str]:
+        """Create an organisational user bound strictly to the admin's organisation."""
+        validated = OrgService.validate_org_member_input(
+            admin_user=admin_user,
+            name=name,
+            username=username,
+            email=email,
+            team_id=team_id,
+            temporary_password=temporary_password,
+            role=role,
+            organisation_id=organisation_id,
+        )
+        db = get_db()
+        org_id = validated["org_id"]
+        org = validated["org"]
+        clean_name = validated["clean_name"]
+        clean_username = validated["clean_username"]
+        canonical_email = validated["canonical_email"]
+        clean_team_id = validated["clean_team_id"]
+        team_name = validated["team_name"]
+        plain_temp_pw = validated["plain_temp_pw"]
+
         member_doc = new_user_doc(
             name=clean_name,
             email=canonical_email,
@@ -428,65 +474,66 @@ class OrgService:
             rollback_fn=_rollback,
         )
 
-        # Issue short-lived, single-use hashed activation token and email recipient
-        expiry_seconds = int(current_app.config.get("ACTIVATION_TOKEN_EXPIRY_SECONDS", 86400))
-        expiry_hours = max(1, expiry_seconds // 3600)
-        raw_activation_token = secrets.token_urlsafe(32)
-        token_hash = hashlib.sha256(raw_activation_token.encode("utf-8")).hexdigest()
-        now = datetime.now(timezone.utc)
-        activation_id = str(uuid.uuid4())
-        db.account_activations.insert_one(
-            {
-                "_id": activation_id,
-                "user_id": str(created["_id"]),
-                "token_hash": token_hash,
-                "expires_at": now + timedelta(seconds=expiry_seconds),
-                "used_at": None,
-                "created_at": now,
+        if send_email:
+            # Issue short-lived, single-use hashed activation token and email recipient
+            expiry_seconds = int(current_app.config.get("ACTIVATION_TOKEN_EXPIRY_SECONDS", 86400))
+            expiry_hours = max(1, expiry_seconds // 3600)
+            raw_activation_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(raw_activation_token.encode("utf-8")).hexdigest()
+            now = datetime.now(timezone.utc)
+            activation_id = str(uuid.uuid4())
+            db.account_activations.insert_one(
+                {
+                    "_id": activation_id,
+                    "user_id": str(created["_id"]),
+                    "token_hash": token_hash,
+                    "expires_at": now + timedelta(seconds=expiry_seconds),
+                    "used_at": None,
+                    "created_at": now,
+                }
+            )
+
+            base_url = current_app.config.get("APP_BASE_URL", "").strip().rstrip("/")
+            if not base_url and has_request_context():
+                base_url = request.url_root.rstrip("/")
+            if not base_url:
+                base_url = "http://127.0.0.1:5000"
+            activation_url = f"{base_url}/activate-account?token={raw_activation_token}"
+
+            role_labels = {
+                "team_leader": "Team Leader",
+                "organisation_admin": "Organisation Admin",
+                "organisation_user": "User",
             }
-        )
+            role_label = role_labels.get(role, "User")
 
-        base_url = current_app.config.get("APP_BASE_URL", "").strip().rstrip("/")
-        if not base_url and has_request_context():
-            base_url = request.url_root.rstrip("/")
-        if not base_url:
-            base_url = "http://127.0.0.1:5000"
-        activation_url = f"{base_url}/activate-account?token={raw_activation_token}"
-
-        role_labels = {
-            "team_leader": "Team Leader",
-            "organisation_admin": "Organisation Admin",
-            "organisation_user": "User",
-        }
-        role_label = role_labels.get(role, "User")
-
-        login_url = f"{base_url}/login"
-        try:
-            EmailService.send_account_activation_email(
-                to_email=canonical_email,
-                name=clean_name,
-                username=clean_username,
-                temporary_password=plain_temp_pw,
-                role_label=role_label,
-                organisation_name=org["organisation_name"],
-                login_url=login_url,
-                activation_url=activation_url,
-                expiry_hours=expiry_hours,
-            )
-        except EmailDeliveryError as exc:
-            db.account_activations.delete_one({"_id": activation_id})
-            db.users.delete_one({"_id": created["_id"]})
-            AuditService.record_event(
-                actor=admin_user,
-                action="org_user_creation_email_failed",
-                outcome="failure",
-                target_user_id=str(created["_id"]),
-                metadata={"organisation_id": org_id, "role": role},
-            )
-            raise OrgError(
-                "Unable to deliver activation email to the provided address. Account was not created.",
-                status_code=503,
-            ) from exc
+            login_url = f"{base_url}/login"
+            try:
+                EmailService.send_account_activation_email(
+                    to_email=canonical_email,
+                    name=clean_name,
+                    username=clean_username,
+                    temporary_password=plain_temp_pw,
+                    role_label=role_label,
+                    organisation_name=org["organisation_name"],
+                    login_url=login_url,
+                    activation_url=activation_url,
+                    expiry_hours=expiry_hours,
+                )
+            except EmailDeliveryError as exc:
+                db.account_activations.delete_one({"_id": activation_id})
+                db.users.delete_one({"_id": created["_id"]})
+                AuditService.record_event(
+                    actor=admin_user,
+                    action="org_user_creation_email_failed",
+                    outcome="failure",
+                    target_user_id=str(created["_id"]),
+                    metadata={"organisation_id": org_id, "role": role},
+                )
+                raise OrgError(
+                    "Unable to deliver activation email to the provided address. Account was not created.",
+                    status_code=503,
+                ) from exc
 
         return (
             serialize_user(

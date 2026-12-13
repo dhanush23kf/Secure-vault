@@ -522,26 +522,21 @@
   {% endif %}
 </div>
 
-<!-- One-Time Credentials Modal -->
-<div id="credentials-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="cred-modal-title">
+<!-- Auto-Mail Permission Modal -->
+<div id="automail-confirm-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="automail-modal-title">
   <div class="modal-dialog">
     <div class="modal-header">
-      <h3 id="cred-modal-title">Temporary Credentials Issued</h3>
-      <button type="button" class="btn btn-ghost btn-sm" id="close-cred-modal">Close</button>
+      <h3 id="automail-modal-title">Send Auto-Mail?</h3>
+      <button type="button" class="btn btn-ghost btn-sm" id="automail-cancel-btn">Cancel</button>
     </div>
     <div class="modal-body">
-      <div class="alert alert-warning">
-        Copy these credentials now. The temporary password is shown only once and must be changed on first sign-in.
+      <p id="automail-confirm-text" style="margin-bottom:1.1rem;color:var(--text-secondary);">
+        Do you want to automatically send the login credentials to this user's email address?
+      </p>
+      <div style="display:flex;gap:0.65rem;justify-content:flex-end;flex-wrap:wrap;">
+        <button type="button" id="automail-no-btn" class="btn btn-secondary">No, Don't Send Email</button>
+        <button type="button" id="automail-yes-btn" class="btn btn-primary">Yes, Send Auto-Mail</button>
       </div>
-      <div class="form-group">
-        <label class="form-label">Username</label>
-        <input id="issued-username" class="form-control mono" type="text" readonly>
-      </div>
-      <div class="form-group">
-        <label class="form-label">Temporary Password</label>
-        <input id="issued-password" class="form-control mono" type="text" readonly>
-      </div>
-      <button type="button" id="copy-credentials-btn" class="btn btn-primary">Copy Credentials</button>
     </div>
   </div>
 </div>
@@ -577,5 +572,5 @@
 {% endblock %}
 {% block page_scripts %}
 <script src="{{ url_for('static', filename='js/documents.js') }}"></script>
-<script src="{{ url_for('static', filename='js/admin.js', v='20261213a') }}"></script>
+<script src="{{ url_for('static', filename='js/admin.js', v='20261213d') }}"></script>
 {% endblock %}

@@ -379,3 +379,76 @@ def test_document_rename_pencil_button_and_owner_only_patch(app):
     )
     assert ok.status_code == 200
     assert ok.get_json()["document"]["filename"] == "Quarterly Report v1.2.txt"
+
+
+def test_admin_create_member_send_email_opt_out_and_ui_updates(app, monkeypatch):
+    admin_client, _ = _create_org_and_login_admin(
+        app, "Opt Admin", "opt.admin@corp.example.com", "Opt Corp", "opt-corp-1"
+    )
+    admin_html = admin_client.get("/admin").get_data(as_text=True)
+    admin_csrf = extract_csrf_from_html(admin_html)
+    assert 'id="automail-confirm-modal"' in admin_html
+    assert 'id="credentials-modal"' not in admin_html
+
+    sent_calls = []
+
+    def _capture_email(**kwargs):
+        sent_calls.append(kwargs)
+        return "mock-msg"
+
+    monkeypatch.setattr(EmailService, "send_account_activation_email", staticmethod(_capture_email))
+
+    # When admin chooses No (send_email=False), account is created without sending email
+    no_mail_resp = admin_client.post(
+        "/api/admin/members",
+        json={
+            "name": "No Mail User",
+            "username": "nomail.user",
+            "email": "nomail.user@corp.example.com",
+            "role": "organisation_user",
+            "send_email": False,
+        },
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert no_mail_resp.status_code == 201
+    no_mail_data = no_mail_resp.get_json()
+    assert no_mail_data["email_sent"] is False
+    assert len(sent_calls) == 0
+
+    # Validate endpoint rejects existing email before modal popup and accepts fresh inputs
+    dup_val = admin_client.post(
+        "/api/admin/members/validate",
+        json={
+            "name": "Dup",
+            "username": "fresh.user",
+            "email": "nomail.user@corp.example.com",
+            "role": "organisation_user",
+        },
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert dup_val.status_code == 409
+
+    ok_val = admin_client.post(
+        "/api/admin/members/validate",
+        json={
+            "name": "Fresh User",
+            "username": "fresh.user",
+            "email": "fresh.user@corp.example.com",
+            "role": "organisation_user",
+        },
+        headers={"X-CSRF-Token": admin_csrf},
+    )
+    assert ok_val.status_code == 200
+    assert ok_val.get_json()["valid"] is True
+
+    # User dashboard Recent Uploads matches admin layout & force_password_change clarifies label
+    temp_pw = no_mail_data["temporary_credentials"]["temporary_password"]
+    u_client = app.test_client()
+    lc = extract_csrf_from_html(u_client.get("/login").get_data(as_text=True))
+    login_res = u_client.post(
+        "/login",
+        json={"portal": "unified", "identifier": "nomail.user", "password": temp_pw, "csrf_token": lc},
+    )
+    assert login_res.status_code == 200
+    force_html = u_client.get("/force-password-change").get_data(as_text=True)
+    assert "Temporary Password (Current Password)" in force_html

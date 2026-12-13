@@ -75,7 +75,7 @@ I built TrustVault with a role-based login and document-sharing system (Personal
 
 
 
-                          ### Entry 5 — 10 Dec 2026 — Exposing Email in `/verify-email` URL
+                          ### DAY 5 — 10 Dec 2026 — Exposing Email in `/verify-email` URL
 
 
 
@@ -94,7 +94,7 @@ I built TrustVault with a role-based login and document-sharing system (Personal
 
 
 
-              ### Entry 6 — 12 Dec 2026 — Smart Forgot Password, Team Leader Emails, Rename & Viewer Speed
+              ### DAY 6 — 12 Dec 2026 — Smart Forgot Password, Team Leader Emails, Rename & Viewer Speed
 
 
 
@@ -106,3 +106,25 @@ I built TrustVault with a role-based login and document-sharing system (Personal
 
 
 - **What I changed:** Made Forgot Password detect the account role automatically on the backend without leaking whether an email exists; added `team_leader` role + single-use SHA-256 hashed activation links (never emailing passwords, and rolling back the user if email fails); allowed dots in renamed filenames (`PATCH /api/documents/<id>`); and added lazy loading + an in-memory preview cache behind live permission checks (`tests/test_enhancements.py`).
+
+
+
+
+
+
+                  DAY 7  -- 13/12/2026----INTEGRATED AUTO MAIL SYSTEM AFTER CREATING OGIN CREDINTIALS FOR ORGANISATION USERS BY ADMIN
+
+
+
+What I asked for: After an admin creates login credentials for an organisation user or team leader, remove the manual copy-credentials popup and instead ask Yes/No permission to auto-mail the credentials—only showing that popup if the email and inputs are valid.
+
+
+
+What the AI gave me: First it showed a "Copy Credentials" modal after creating the user, and when switched to the Yes/No auto-mail popup, the popup still opened even if the email address was already registered.
+
+
+
+What was wrong: Admins should not have to manually copy passwords, and showing "Send Auto-Mail?" for a duplicate email wastes a step before failing on the server.
+
+
+What I changed: Removed the manual copy-credentials popup, added a server-side check to verify the email, username, and password before showing any popup, and added a simple Yes/No confirmation asking the admin whether to automatically email the credentials or create the account without sending an email.

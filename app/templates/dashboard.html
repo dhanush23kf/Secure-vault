@@ -147,41 +147,58 @@
         </span>
         <h2 class="panel-title">Recent Uploads</h2>
       </div>
-      <a class="panel-view-link" href="{{ url_for('dashboard_bp.my_documents_page') }}">View all &rarr;</a>
+      <a class="panel-view-link" href="{{ url_for('dashboard_bp.my_documents_page') }}">Read more &rarr;</a>
+    </div>
+
+    <div style="display:flex;flex-direction:column;align-items:center;gap:0.45rem;padding:0.65rem 1rem;border-bottom:1px solid var(--border-color);">
+      <div aria-hidden="true" style="width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,rgba(79,70,229,0.14),rgba(14,165,233,0.16));border:1px solid rgba(79,70,229,0.22);display:flex;align-items:center;justify-content:center;color:var(--accent-primary);box-shadow:0 4px 14px rgba(79,70,229,0.12);">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+          <line x1="12" y1="18" x2="12" y2="12"/>
+          <polyline points="9 15 12 12 15 15"/>
+        </svg>
+      </div>
+      <a class="btn btn-primary" style="min-height:36px;padding:0.42rem 1rem;" href="{{ url_for('dashboard_bp.my_documents_page') }}#upload">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+        Upload Document
+      </a>
     </div>
 
     {% if recent_uploads %}
-    <div class="table-responsive uploads-scroll-wrap">
-      <table class="data-table data-table-clean">
+    <div>
+      <table class="data-table data-table-clean" style="table-layout:fixed;width:100%;">
         <thead>
           <tr>
             <th>Document</th>
-            <th>Format</th>
-            <th>Action</th>
+            <th style="width:72px;">Type</th>
+            <th style="width:76px;text-align:right;">Action</th>
           </tr>
         </thead>
         <tbody>
-          {% for doc in recent_uploads %}
+          {% for doc in recent_uploads[:1] %}
           <tr>
-            <td><strong>{{ doc.filename }}</strong></td>
-            <td><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
-            <td><a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a></td>
+            <td style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-top:0.5rem;padding-bottom:0.5rem;" title="{{ doc.filename }}">
+              <strong>{{ doc.filename }}</strong>
+            </td>
+            <td style="padding-top:0.5rem;padding-bottom:0.5rem;"><span class="badge badge-neutral">{{ doc.extension | upper }}</span></td>
+            <td style="text-align:right;padding-top:0.5rem;padding-bottom:0.5rem;">
+              <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.document_viewer_page', document_id=doc.id) }}">View</a>
+            </td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
+      <div style="padding:0.5rem 1.15rem;border-top:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;font-size:0.8rem;color:var(--text-muted);">
+        <span>{{ recent_uploads | length }} total {{ 'document' if (recent_uploads | length) == 1 else 'documents' }}</span>
+        <a class="btn btn-secondary btn-sm" href="{{ url_for('dashboard_bp.my_documents_page') }}">Read more &rarr;</a>
+      </div>
     </div>
     {% else %}
-    <div class="uploads-empty-stage">
-      <div class="uploads-empty-orb" aria-hidden="true">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z"/>
-        </svg>
-        <span class="uploads-empty-badge">&uarr;</span>
-      </div>
-      <div class="empty-state-title">No recent uploads</div>
-      <div class="empty-state-desc">Upload your first document to get started.</div>
-      <a class="btn btn-primary btn-sm uploads-empty-cta" href="{{ url_for('dashboard_bp.my_documents_page') }}">&uarr;&nbsp; Upload Document</a>
+    <div style="padding:1.25rem 1rem;text-align:center;color:var(--text-muted);font-size:0.86rem;">
+      No recent uploads yet.
     </div>
     {% endif %}
   </section>

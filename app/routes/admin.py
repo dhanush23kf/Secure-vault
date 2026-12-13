@@ -198,15 +198,15 @@ def admin_list_members():
     return jsonify({"members": members})
 
 
-@admin_bp.post("/api/admin/members")
+@admin_bp.post("/api/admin/members/validate")
 @admin_required
 @csrf_protect
-def admin_create_member():
+def admin_validate_member():
     if is_platform_super_admin(g.current_user):
         return jsonify({"error": "Super admin cannot create or display user credentials."}), 403
     data = request.get_json(silent=True) or {}
     try:
-        member, temp_password = OrgService.create_org_member(
+        OrgService.validate_org_member_input(
             admin_user=g.current_user,
             name=data.get("name", ""),
             username=data.get("username", ""),
@@ -218,11 +218,42 @@ def admin_create_member():
         )
     except OrgError as exc:
         return jsonify({"error": str(exc)}), exc.status_code
+    return jsonify({"valid": True}), 200
 
+
+@admin_bp.post("/api/admin/members")
+@admin_required
+@csrf_protect
+def admin_create_member():
+    if is_platform_super_admin(g.current_user):
+        return jsonify({"error": "Super admin cannot create or display user credentials."}), 403
+    data = request.get_json(silent=True) or {}
+    send_email = bool(data.get("send_email", True))
+    try:
+        member, temp_password = OrgService.create_org_member(
+            admin_user=g.current_user,
+            name=data.get("name", ""),
+            username=data.get("username", ""),
+            email=data.get("email", ""),
+            team_id=data.get("team_id"),
+            temporary_password=data.get("temporary_password"),
+            role=data.get("role", "organisation_user"),
+            organisation_id=data.get("organisation_id"),
+            send_email=send_email,
+        )
+    except OrgError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+
+    msg = (
+        "Account created and credentials automatically mailed to the user."
+        if send_email
+        else "Account created without sending auto-mail."
+    )
     return (
         jsonify(
             {
-                "message": "Account created and activation email sent to the user.",
+                "message": msg,
+                "email_sent": send_email,
                 "member": member,
                 "temporary_credentials": {
                     "username": member["username"],
