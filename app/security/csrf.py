@@ -106,7 +106,7 @@ def validate_csrf() -> bool:
 
 def _csrf_failure_response() -> tuple[Response, int]:
     if request.path.startswith("/api/") or request.is_json or "application/json" in request.headers.get("Accept", ""):
-        return jsonify({"error": "CSRF validation failed."}), 403
+        return jsonify({"error": "Security session expired. Please refresh the page and try again."}), 403
     return (
         render_template(
             "errors/403.html",
@@ -143,7 +143,7 @@ def init_csrf(app: Flask) -> None:
                 httponly=True,
                 secure=bool(app.config.get("SESSION_COOKIE_SECURE")),
                 samesite=app.config.get("SESSION_COOKIE_SAMESITE", "Lax"),
-                max_age=3600,
+                max_age=86400,
                 path="/",
             )
         return response
